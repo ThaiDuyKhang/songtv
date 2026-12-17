@@ -35,7 +35,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,7 +48,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -66,7 +64,6 @@ import kotlin.math.roundToInt
  * Có chọn nguồn, chọn độ phân giải, âm thanh, tỉ lệ khung, toàn màn hình, cửa sổ nhỏ (PiP),
  * kênh trước/sau, danh sách kênh, vuốt chỉnh âm lượng/độ sáng, điều khiển bằng remote TV.
  */
-@OptIn(UnstableApi::class)
 class PlayerActivity : AppCompatActivity() {
 
     companion object {

@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Tải danh sách kênh (JSON tĩnh của web SóngTV), có cache trên máy để mở nhanh và dùng khi mất mạng. */
 object Catalog {
-    private const val UA = "SongTV-Android/${BuildConfig.VERSION_NAME}"
+    private val UA = "SongTV-Android/${BuildConfig.VERSION_NAME}"
     private const val MAX_AGE = 6 * 3600_000L
 
     private val memory = ConcurrentHashMap<String, List<Channel>>()
