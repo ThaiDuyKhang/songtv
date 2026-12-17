@@ -37,6 +37,16 @@ const LIVE_UPSTREAM = 'api.live.bilibili.com'
 const TIMEOUT_MS = Number(process.env.TIMEOUT_MS || 12000)
 const SITES = { tv, cn }
 
+/**
+ * Chỉ cho các web này gọi cầu nối (cách nhau bằng dấu phẩy), ví dụ:
+ *   ALLOW_ORIGINS=https://songtv.tenmiencuaban.com,https://songtv.ten.workers.dev
+ * Bỏ trống = cho mọi web (như bản cũ).
+ */
+const ALLOW_ORIGINS = String(process.env.ALLOW_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+
 /** Live: chỉ cho phép các nhóm đường dẫn thật sự cần cho việc xem live. */
 const ALLOW = [
   /^\/room\/v1\/room\/(get_user_recommend|get_info|get_status_info_by_uids)\b/,
@@ -47,8 +57,17 @@ const ALLOW = [
   /^\/index\/getHotList\b/,
 ]
 
+function originAllowed(origin) {
+  return !ALLOW_ORIGINS.length || !origin || ALLOW_ORIGINS.includes(origin)
+}
+
 function setCors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
+  const origin = res.reqOrigin || ''
+  if (!ALLOW_ORIGINS.length) res.setHeader('Access-Control-Allow-Origin', '*')
+  else if (origin && ALLOW_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Accept,Range,X-Bili-Sid')
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length,Content-Range,Accept-Ranges')
@@ -224,6 +243,12 @@ async function handleSite(site, action, req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
+  res.reqOrigin = String(req.headers.origin || '')
+  // Trình duyệt luôn gửi Origin khi web gọi API; video/ảnh tải bằng thẻ <video> thì có thể không có.
+  if (!originAllowed(res.reqOrigin)) {
+    sendJSON(res, 403, { code: -1, message: 'origin not allowed' })
+    return
+  }
   if (req.method === 'OPTIONS') {
     setCors(res)
     res.writeHead(204)
@@ -287,4 +312,5 @@ const server = http.createServer(async (req, res) => {
 server.keepAliveTimeout = 30000
 server.listen(PORT, () => {
   console.log(`[bilibili-bridge] http://0.0.0.0:${PORT}  (live + bilibili.tv + bilibili.com)`)
+  if (ALLOW_ORIGINS.length) console.log(`[bilibili-bridge] chỉ nhận từ: ${ALLOW_ORIGINS.join(', ')}`)
 })

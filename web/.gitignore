@@ -12,3 +12,7 @@ npm-debug.log*
 
 # logo gốc sau khi tải (nếu muốn giữ trong repo thì bỏ dòng dưới)
 # public/logos/
+
+.env
+.env.local
+.wrangler/

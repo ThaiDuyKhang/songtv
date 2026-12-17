@@ -1,0 +1,11 @@
+// Cloudflare Workers — chỉ phục vụ file tĩnh trong dist/ (không có code chạy trên Worker,
+// nên không tính vào giới hạn 100.000 request/ngày của gói miễn phí).
+// Deploy: npm run build && npx wrangler deploy
+{
+  "name": "songtv",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

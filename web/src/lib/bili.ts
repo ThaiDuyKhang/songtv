@@ -8,7 +8,9 @@
  * (xem thư mục bilibili-bridge trong bộ source).
  */
 const LS_BRIDGE = 'songtv.biliBridge'
-const DEFAULT_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`
+/** Đặt sẵn lúc build: VITE_BILI_BRIDGE=https://bili.tenmiencuaban.com npm run build (hoặc file .env). */
+const ENV_BASE = String(import.meta.env.VITE_BILI_BRIDGE || '').trim().replace(/\/+$/, '')
+const DEFAULT_BASE = ENV_BASE || `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`
 
 /** Địa chỉ cầu nối đang dùng: do người dùng dán vào và lưu trong máy, hoặc mặc định cùng tên miền. */
 export function getBridgeBase(): string {
@@ -19,6 +21,11 @@ export function getBridgeBase(): string {
     /* trình duyệt chặn localStorage thì dùng mặc định */
   }
   return DEFAULT_BASE
+}
+
+/** Đã có địa chỉ cầu nối (dán tay hoặc đặt sẵn lúc build). */
+export function isBridgeConfigured(): boolean {
+  return !!ENV_BASE || hasManualBridge()
 }
 
 export function hasManualBridge(): boolean {

@@ -1,125 +1,94 @@
 # bilibili-bridge
 
-Cầu nối nhỏ (Node, không cần cài gói nào) để web/app của bạn lấy được dữ liệu live Bilibili.
+Cầu nối nhỏ (Node ≥ 18, **không cần cài gói nào**) để web SóngTV dùng được Bilibili:
+tìm và xem video **bilibili.tv** và **bilibili.com**, đăng nhập tài khoản, xem kênh đang theo dõi, xem live.
 
-## Vì sao cần cái này
+**Hướng dẫn cài đặt đầy đủ (VPS aaPanel, PM2, HTTPS, Cloudflare): xem `README.md` ở thư mục gốc của repo.**
 
-`api.live.bilibili.com` **không gửi header CORS**, nên trình duyệt chặn mọi request
-từ tên miền khác. Muốn xem/phát live Bilibili trên web của mình thì phải có một máy
-chủ đứng giữa: web gọi máy chủ của bạn → máy chủ gọi Bilibili → trả JSON kèm CORS.
+## Vì sao cần
 
-Đây chính là máy chủ đó. Chạy trên VPS của bạn, mất 1 phút.
+- API Bilibili không gửi header CORS → trình duyệt chặn web ở tên miền khác gọi thẳng.
+- CDN video của Bilibili đòi Referer của Bilibili → thẻ `<video>` trên web khác bị từ chối.
+- Tìm kiếm / luồng phát bilibili.com phải ký WBI + có cookie `buvid3`.
+- Video Bilibili là DASH (hình và tiếng tách riêng) → cần dựng file MPD cho trình phát.
 
-## Chạy
+Cầu nối làm hết các việc đó.
 
-```bash
-# Node >= 18
-node server.js                 # mặc định cổng 8899
-PORT=9000 node server.js       # đổi cổng
-```
-
-Kiểm tra:
+## Chạy nhanh
 
 ```bash
+node server.js                          # cổng 8899
+PORT=9000 node server.js                # đổi cổng
+pm2 start ecosystem.config.cjs          # chạy nền (sửa biến trong file trước)
 curl http://127.0.0.1:8899/health
-# {"ok":true,"upstream":"api.live.bilibili.com","now":"..."}
 ```
 
-Chạy nền, tự khởi động lại (chọn 1 cách):
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PORT` | `8899` | Cổng |
+| `DATA_DIR` | `./data` | Nơi lưu phiên đăng nhập (`sessions.json`, quyền 600, có cookie — đừng chia sẻ) |
+| `ALLOW_ORIGINS` | trống = tất cả | Web được phép gọi, ví dụ `https://songtv.tenmien.com,https://songtv.ten.workers.dev` |
+| `TIMEOUT_MS` | `12000` | Thời gian chờ mỗi request tới Bilibili |
 
-**pm2**
-```bash
-npm i -g pm2
-pm2 start server.js --name bilibili-bridge
-pm2 save && pm2 startup
-```
+Đặt sau nginx thì **tắt đệm** cho luồng video: `proxy_buffering off; proxy_read_timeout 300s;`
+(mẫu đầy đủ trong README gốc). Gắn sau tiền tố `/api`, `/bili` hoặc `/bridge` đều được — cầu nối tự cắt tiền tố.
 
-**systemd** (`/etc/systemd/system/bilibili-bridge.service`)
-```ini
-[Unit]
-Description=bilibili-bridge
-After=network.target
+Nếu tên miền ở Cloudflare: để **DNS only (đám mây xám)** cho tên miền của cầu nối, vì nó chuyển cả luồng video.
 
-[Service]
-WorkingDirectory=/opt/bilibili-bridge
-ExecStart=/usr/bin/node /opt/bilibili-bridge/server.js
-Restart=always
-Environment=PORT=8899
+## API
 
-[Install]
-WantedBy=multi-user.target
-```
-```bash
-systemctl daemon-reload && systemctl enable --now bilibili-bridge
-```
+Mọi phản hồi JSON có dạng `{ "code": 0, "data": … }`; lỗi: `{ "code": <số>, "message": "…" }` kèm HTTP 4xx/5xx
+(401 = cần đăng nhập, 429 = Bilibili tạm chặn, 451 = chặn khu vực).
 
-## Gắn HTTPS (bắt buộc nếu web của bạn chạy https)
+Phiên đăng nhập: trình duyệt tự tạo mã ngẫu nhiên 32 ký tự hex, gửi qua header `X-Bili-Sid` (hoặc `?sid=`).
 
-Trình duyệt chặn `http://` khi trang là `https://`. Nên đặt cầu nối sau nginx/caddy:
+### `/tv/…` — bilibili.tv · `/cn/…` — bilibili.com
 
-```nginx
-server {
-    listen 443 ssl;
-    server_name bili.tenmiencuaban.com;
+| Đường dẫn | Tham số | Trả về |
+|---|---|---|
+| `GET /{site}/home` | `pn` | Video gợi ý (tv) / thịnh hành (cn) |
+| `GET /{site}/search` | `q`, `pn` | `items` (video), `channels` (kênh), `hasMore` |
+| `GET /tv/video` | `aid` — hoặc `season` (+`ep`) cho phim | Chi tiết + danh sách tập `parts` |
+| `GET /cn/video` | `id` (`BV…` / `av…`), `p` | Chi tiết + danh sách phần `parts` (id = cid) |
+| `GET /tv/play` | `aid` hoặc `ep` | Luồng phát đã chuẩn hoá: `video[]`, `audio[]`, `locked[]`, `duration` |
+| `GET /cn/play` | `id`, `cid`, `mp4=1` (tuỳ chọn) | Như trên; `mp4=1` trả luồng MP4 dự phòng |
+| `GET /{site}/mpd` | như `play`, thêm `proxy=0` để link thẳng CDN | File DASH MPD cho dash.js |
+| `GET /{site}/stream` | `u` = link CDN mã hoá base64url | Chuyển tiếp file video/ảnh (giữ `Range`), chỉ tên miền CDN Bilibili |
+| `GET /{site}/me` | `check=1` để hỏi lại Bilibili | `{ login, user }` |
+| `GET /{site}/login/qr` | | `{ url, key }` — vẽ `url` thành mã QR |
+| `GET /{site}/login/poll` | `key` | `status`: `waiting` / `scanned` / `expired` / `ok` / `error` |
+| `POST /{site}/login/cookie` | JSON `{ "cookie": "SESSDATA=…" }` | Đăng nhập bằng cookie |
+| `POST /{site}/logout` | | Xoá phiên |
+| `GET /{site}/following` | `cursor` | Kênh đang theo dõi (cần đăng nhập) |
+| `GET /{site}/channel` | `mid`, `pn` | Video của 1 kênh, `info` (trang 1) |
+| `GET /cn/favs` | | Thư mục yêu thích |
+| `GET /cn/fav` | `id`, `pn` | Video trong 1 thư mục |
+| `GET /cn/later` | | Danh sách xem sau |
 
-    # ssl_certificate ... (certbot hoặc Cloudflare)
+`/tv/*` nhận thêm `lang` (mặc định `vi_VN`, ví dụ `en_US`).
 
-    location / {
-        proxy_pass http://127.0.0.1:8899;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-    }
-}
-```
+### Khác
 
-Hoặc nhanh hơn với Cloudflare: bật proxy (đám mây cam) cho bản ghi `bili` trỏ về IP VPS,
-bật SSL "Full", là có https mà không phải cấu hình cert.
-
-## Địa chỉ dùng trong web
-
-| Cách chạy | Địa chỉ dán vào web |
+| Đường dẫn | |
 |---|---|
-| Cùng máy chủ với web, nginx trỏ `/bili/` về 8899 | `/bili` |
-| Tên miền riêng có https | `https://bili.tenmiencuaban.com` |
-| Chỉ chạy nội bộ, thử nhanh | `http://IP-VPS:8899` (chỉ được khi web cũng http) |
+| `GET /resolve?url=` | Mở link rút gọn `b23.tv`, `bili.im`… → link đầy đủ |
+| `GET /health` | Kiểm tra sống |
+| `GET /room/v1/room/get_user_recommend`, `/room/v1/room/get_info`, `/xlive/web-room/v2/index/getRoomPlayInfo`… | Live: chuyển nguyên JSON của `api.live.bilibili.com` (danh sách được phép ở mảng `ALLOW` trong `server.js`) |
 
-Trên web SongTV: mở tab **Bilibili** → ô **Cầu nối dữ liệu** → dán địa chỉ → **Kiểm tra & lưu**.
-Lưu trong máy (localStorage), không cần build lại.
-
-## API cầu nối mở ra
-
-Mọi đường dẫn đều trả JSON của Bilibili nguyên bản:
+## Cấu trúc
 
 ```
-GET /room/v1/room/get_user_recommend?page=1&page_size=24   # phòng đang hot
-GET /room/v1/room/get_info?room_id=26815357                # thông tin 1 phòng
-GET /xlive/web-room/v2/index/getRoomPlayInfo?room_id=...&protocol=0,1&format=0,1,2&codec=0,1&qn=10000&platform=web&ptype=8
-GET /health                                                # kiểm tra sống
+server.js      định tuyến, CORS, live, /resolve
+lib/http.js    gọi Bilibili (giải nén, cookie)
+lib/tv.js      bilibili.tv  (api.bilibili.tv/intl/gateway, đăng nhập QR passport.bilibili.tv)
+lib/cn.js      bilibili.com (ký WBI, buvid3, đăng nhập QR passport.bilibili.com)
+lib/media.js   dò init/sidx trong MP4, dựng MPD, chuyển tiếp luồng
+lib/session.js lưu phiên theo mã trình duyệt
 ```
-
-Danh sách đường dẫn được phép nằm ở mảng `ALLOW` trong `server.js` — cần thêm API khác
-thì thêm một dòng regex vào đó.
-
-Có thể gắn sau nginx với tiền tố `/api`, `/bili`, `/bridge` — server tự cắt tiền tố.
-
-## Lấy link phát ra sao (logic trong web)
-
-`getRoomPlayInfo` trả `data.playurl_info.playurl.stream[]`, mỗi stream có `protocol_name`
-(`http_hls` / `http_stream`) và các `format[]` → `codec[]` → `url_info[]`.
-Ghép link phát = `url_info.host` + `codec.base_url` + `url_info.extra`.
-
-- `http_hls` → file `.m3u8`, phát bằng `hls.js` (hoặc Safari phát trực tiếp).
-- `http_stream` → file `.flv`, cần `flv.js`.
-
-Cầu nối chỉ chuyển JSON, **không chuyển luồng video**: trình duyệt tải video thẳng từ
-CDN của Bilibili, nên băng thông VPS của bạn gần như không tốn.
-
-Lưu ý link phát có hạn (khoảng 2 giờ) → mỗi lần mở phòng hãy gọi lại `getRoomPlayInfo`,
-đừng lưu link vào database.
 
 ## Giới hạn thật
 
-- Một số phòng / một số khu vực bị Bilibili chặn theo IP (thường là ngoài Trung Quốc).
-  Cầu nối đặt ở đâu thì request đi từ IP đó — đặt VPS Trung Quốc/Hong Kong tỉ lệ phát được cao nhất.
-- Đừng spam: gọi dồn dập sẽ bị chặn tạm IP. Danh sách phòng thì cache vài chục giây là đủ.
-- Cầu nối này chỉ để xem cho cá nhân, không phải API chính thức của Bilibili.
+- Bilibili chặn một số video theo khu vực; request đi từ IP của VPS.
+- Gọi dồn dập sẽ bị chặn tạm (bilibili.com mã -352/-412).
+- Link luồng phát có hạn vài giờ — mỗi lần mở video cầu nối lấy link mới, đừng lưu lại.
+- Cầu nối chỉ phục vụ xem cá nhân, không phải API chính thức của Bilibili; Bilibili đổi API thì cần cập nhật.

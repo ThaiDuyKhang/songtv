@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, ExternalLink, Loader2, LogIn, LogOut, Plug, Radio, Settings2, UserRound } from 'lucide-react'
-import { fetchRoom, getBridgeBase, hasManualBridge, setBridgeBase, testBridge, type BiliRoom } from '../lib/bili'
+import { fetchRoom, getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge, type BiliRoom } from '../lib/bili'
 import { SITE_NAME, biliApi, type BiliSite, type BiliTarget, type BiliUser } from '../lib/biliVideo'
 import { BiliPlayer } from '../components/BiliPlayer'
 import { BiliVideoPlayer } from '../components/BiliVideoPlayer'
@@ -144,7 +144,7 @@ export function Bilibili() {
             <Plug size={14} className="text-gold-500" />
             Cầu nối dữ liệu:{' '}
             <span className="font-mono text-[11.5px] text-chalk-400">
-              {hasManualBridge() ? getBridgeBase() : 'chưa thiết lập — bấm để cấu hình'}
+              {isBridgeConfigured() ? getBridgeBase() : 'chưa thiết lập — bấm để cấu hình'}
             </span>
           </span>
           <Settings2 size={15} className="shrink-0 text-chalk-400" />
@@ -188,7 +188,7 @@ export function Bilibili() {
                 onClick={() => {
                   setBridgeBase('')
                   setBridgeInput(getBridgeBase())
-                  setBridgeMsg('Đã xoá, dùng địa chỉ mặc định.')
+                  setBridgeMsg(`Đã xoá, dùng địa chỉ mặc định: ${getBridgeBase()}`)
                   setBridgeRev((n) => n + 1)
                 }}
                 className="rounded-lg bg-white/[0.06] px-3 py-2 text-[12.5px] text-chalk-300 transition hover:bg-white/[0.12]"
