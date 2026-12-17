@@ -46,8 +46,27 @@ def dump():
     return None
 
 
+def dismiss_system_dialogs(root):
+    """Máy ảo hay hiện "... isn't responding" của launcher → bấm Wait/Close app cho qua."""
+    if root is None:
+        return False
+    texts = [n.get("text", "") for n in root.iter("node")]
+    if not any("isn't responding" in t or "keeps stopping" in t for t in texts):
+        return False
+    for n in root.iter("node"):
+        if n.get("text") in ("Wait", "Close app", "Close"):
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]")))
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            note("🧹 đóng hộp thoại hệ thống của máy ảo")
+            time.sleep(2)
+            return True
+    return False
+
+
 def find(pred):
     root = dump()
+    if dismiss_system_dialogs(root):
+        root = dump()
     if root is None:
         return None
     for n in root.iter("node"):
@@ -90,6 +109,13 @@ size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
 W, H = map(int, size[-1]) if size else (1080, 1920)
 note(f"Màn hình {W}x{H}")
 
+adb("wait-for-device")
+for _ in range(60):
+    if adb("shell", "getprop", "sys.boot_completed").strip() == "1":
+        break
+    time.sleep(2)
+time.sleep(10)  # để launcher của máy ảo khởi động xong, tránh hộp thoại "not responding"
+adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS")
 adb("logcat", "-c")
 note(adb("install", "-r", APK, timeout=240).strip())
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
