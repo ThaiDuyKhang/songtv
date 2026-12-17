@@ -78,7 +78,7 @@ export function Settings() {
             value={bridgeInput}
             onChange={(e) => setBridgeInput(e.target.value)}
             placeholder="https://bili.tenmiencuaban.com"
-            className="min-w-0 flex-1 rounded-lg border border-white/[0.09] bg-ink-950 px-3 py-2.5 font-mono text-[12.5px] text-chalk-100 outline-none placeholder:text-chalk-500"
+            className="w-full min-w-0 rounded-lg border border-white/[0.09] bg-ink-950 px-3 py-2.5 font-mono text-[12.5px] text-chalk-100 outline-none placeholder:text-chalk-500 sm:w-auto sm:flex-1"
           />
           <button
             onClick={() => void check(true)}
@@ -130,8 +130,8 @@ export function Settings() {
             <SidRow />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="flex-1 text-[13px] text-chalk-400">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <p className="text-[13px] text-chalk-400 sm:flex-1">
               Đăng nhập để xem chất lượng cao hơn và video mới từ các kênh bạn theo dõi. Cookie chỉ lưu trên cầu nối của bạn.
             </p>
             <button

@@ -91,7 +91,7 @@ export function Home({
             </div>
 
             {hero && (
-              <div className="relative min-w-0">
+              <div className="relative mx-auto w-full min-w-0 max-w-[520px] lg:max-w-none">
                 <div className="pointer-events-none absolute inset-0 rounded-[32px] bg-gold-500/10 blur-3xl" />
                 <div className="panel relative overflow-hidden p-3 shadow-card">
                   <div className="aspect-video w-full overflow-hidden rounded-2xl bg-ink-800">

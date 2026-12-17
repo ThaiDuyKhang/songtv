@@ -60,7 +60,8 @@ export function Player({
   const [muted, setMuted] = useState(false)
   const [volume, setVolume] = useState(0.9)
   const [full, setFull] = useState(false)
-  const [showPanel, setShowPanel] = useState(true)
+  // Điện thoại xoay ngang (màn hình thấp): ẩn danh sách kênh để video đủ chỗ, bấm nút danh sách để mở
+  const [showPanel, setShowPanel] = useState(() => typeof window === 'undefined' || window.innerHeight >= 520)
   const [round, setRound] = useState(0)
   /** Nguồn người dùng tự chọn (chỉ phát đúng nguồn đó); null = tự dò nguồn chạy được. */
   const [pick, setPick] = useState<number | null>(null)
@@ -431,11 +432,11 @@ export function Player({
         )}
 
         <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 sm:p-4">
-          <div className="flex items-center gap-3">
-            <button onClick={togglePlay} className="rounded-full bg-white/10 p-2.5 text-chalk-100 hover:bg-white/20">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button onClick={togglePlay} className="shrink-0 rounded-full bg-white/10 p-2.5 text-chalk-100 hover:bg-white/20">
               {playing ? <Pause size={18} /> : <Play size={18} fill="currentColor" />}
             </button>
-            <button onClick={() => setMuted((m) => !m)} className="rounded-full p-2 text-chalk-100 hover:bg-white/10">
+            <button onClick={() => setMuted((m) => !m)} className="shrink-0 rounded-full p-2 text-chalk-100 hover:bg-white/10">
               {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
             <input
@@ -450,7 +451,7 @@ export function Player({
               }}
               className="hidden h-1 w-24 cursor-pointer appearance-none rounded-full bg-white/20 accent-gold-500 sm:block"
             />
-            <span className="flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-red-400 ring-1 ring-red-500/30">
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-red-500/15 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-red-400 ring-1 ring-red-500/30">
               <span className="h-1.5 w-1.5 animate-pulse-live rounded-full bg-red-500" /> Live
             </span>
 
@@ -464,7 +465,7 @@ export function Player({
                   setStatus('loading')
                   setRound((r) => r + 1)
                 }}
-                className="ml-auto max-w-[42vw] truncate rounded-lg border border-white/15 bg-ink-900/80 px-2 py-1.5 font-mono text-[11px] text-chalk-200 outline-none"
+                className="ml-auto min-w-0 max-w-[220px] flex-1 truncate rounded-lg border border-white/15 bg-ink-900/80 px-2 py-1.5 font-mono text-[11px] text-chalk-200 outline-none sm:flex-none"
               >
                 {sources.map((s, i) => (
                   <option key={s.u + i} value={i}>
@@ -475,10 +476,10 @@ export function Player({
               </select>
             )}
 
-            <button onClick={pip} className="ml-auto rounded-full p-2 text-chalk-100 hover:bg-white/10 sm:ml-0">
+            <button onClick={pip} className={`shrink-0 rounded-full p-2 text-chalk-100 hover:bg-white/10 ${sources.length > 1 ? '' : 'ml-auto'}`}>
               <PictureInPicture2 size={18} />
             </button>
-            <button onClick={toggleFull} className="rounded-full p-2 text-chalk-100 hover:bg-white/10">
+            <button onClick={toggleFull} className="shrink-0 rounded-full p-2 text-chalk-100 hover:bg-white/10">
               {full ? <Minimize size={18} /> : <Maximize size={18} />}
             </button>
           </div>

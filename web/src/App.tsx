@@ -179,7 +179,7 @@ export default function App() {
 
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-lg lg:pl-[78px]">
-        <div className="flex items-center gap-3 px-[clamp(1rem,4vw,2.25rem)] py-3">
+        <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3">
           <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-500 text-ink-950">
               <Tv size={17} />
@@ -196,10 +196,10 @@ export default function App() {
 
           <button
             onClick={() => setSearchOpen(true)}
-            className="ml-auto flex flex-1 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-sm text-chalk-400 transition hover:border-white/20 lg:max-w-[420px]"
+            className="ml-auto flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-sm text-chalk-400 transition hover:border-white/20 lg:max-w-[420px]"
           >
-            <Search size={15} />
-            <span className="truncate">Tìm kênh, ví dụ: VTV, HBO, CNN...</span>
+            <Search size={15} className="shrink-0" />
+            <span className="min-w-0 truncate">Tìm kênh, ví dụ: VTV, HBO, CNN...</span>
           </button>
           <button
             onClick={() => setView('settings')}
@@ -243,17 +243,17 @@ export default function App() {
       </main>
 
       {/* Bottom nav mobile */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/[0.08] bg-ink-900/95 px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/[0.08] bg-ink-900/95 px-1 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden">
         {nav.map((n) => (
           <button
             key={n.id}
             onClick={() => setView(n.id)}
-            className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[10.5px] font-semibold transition ${
+            className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-[10.5px] font-semibold transition ${
               view === n.id ? 'text-gold-400' : 'text-chalk-400'
             }`}
           >
-            <n.icon size={19} />
-            {n.label}
+            <n.icon size={19} className="shrink-0" />
+            <span className="block max-w-full truncate">{n.label}</span>
           </button>
         ))}
       </nav>

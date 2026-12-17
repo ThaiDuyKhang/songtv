@@ -61,10 +61,10 @@ export function ChannelLogo({ ch, size = 'card' }: { ch: Channel; size?: 'card' 
           />
         </>
       ) : (
-        <div className="relative flex flex-col items-center justify-center gap-1.5 px-3 text-center">
+        <div className="relative flex flex-col items-center justify-center gap-1.5 px-1 text-center sm:px-3">
           <span
-            className={`flex items-center justify-center rounded-2xl border border-white/20 bg-white/[0.09] px-2.5 py-1.5 font-title font-black leading-none tracking-[-0.02em] text-white/95 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.9)] backdrop-blur-sm ${
-              size === 'big' ? 'text-3xl' : 'text-[15px]'
+            className={`flex items-center justify-center whitespace-nowrap rounded-2xl border border-white/20 bg-white/[0.09] px-2.5 py-1.5 font-title font-black leading-none tracking-[-0.02em] text-white/95 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.9)] backdrop-blur-sm ${
+              size === 'big' ? 'text-3xl' : 'text-[clamp(10px,2.6vw,15px)]'
             }`}
           >
             {initials(ch.n)}

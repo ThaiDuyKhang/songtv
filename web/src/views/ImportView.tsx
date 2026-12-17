@@ -82,7 +82,7 @@ export function ImportView({ onPlay }: { onPlay: (ch: Channel) => void }) {
           danh sách chung.
         </p>
 
-        <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto pb-1">
+        <div className="mt-5 flex flex-wrap gap-2 pb-1">
           {TABS.map((t) => (
             <button
               key={t.id}
