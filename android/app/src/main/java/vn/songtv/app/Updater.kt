@@ -2,30 +2,20 @@ package vn.songtv.app
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.appcompat.view.ContextThemeWrapper
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Kiểm tra bản mới trên GitHub Releases (qua cầu nối, vì repo private) rồi tải và mở trình cài đặt.
+ * Kiểm tra bản mới trên GitHub Releases (qua cầu nối, vì repo private), có bản mới thì mở trình duyệt để tải.
  * Cầu nối cần token chỉ đọc: biến GITHUB_TOKEN hoặc file data/github_token trên VPS.
  */
 object Updater {
@@ -83,94 +73,34 @@ object Updater {
                 toast("Đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})")
                 return@launch
             }
+            val url = "${Store.biliBridge.trimEnd('/')}/app/apk?tag=${Uri.encode(info.tag)}"
             MaterialAlertDialogBuilder(ctx)
                 .setTitle("Có bản mới ${info.versionName}")
-                .setMessage("Bản đang dùng: ${BuildConfig.VERSION_NAME}\nDung lượng: ${info.size / 1_048_576} MB\n\nTải và cài ngay?")
-                .setPositiveButton("Cập nhật") { _, _ -> download(act, info) }
+                .setMessage(
+                    "Bản đang dùng: ${BuildConfig.VERSION_NAME}\nDung lượng: ${info.size / 1_048_576} MB\n\n" +
+                        "Bấm Tải về để mở trình duyệt tải file, tải xong mở file để cài đè lên bản cũ.",
+                )
+                .setPositiveButton("Tải về") { _, _ -> openDownload(act, url) }
                 .setNegativeButton("Để sau", null)
                 .show()
         }
     }
 
-    private fun download(act: ComponentActivity, info: Info) {
-        val ctx = ContextThemeWrapper(act, R.style.Theme_SongTV)
-        val dp = act.resources.displayMetrics.density
-        val col = LinearLayout(ctx)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding((24 * dp).toInt(), (8 * dp).toInt(), (24 * dp).toInt(), 0)
-        val bar = LinearProgressIndicator(ctx)
-        bar.max = 100
-        val txt = TextView(ctx)
-        txt.setTextColor(ContextCompat.getColor(act, R.color.chalk_300))
-        txt.setPadding(0, (10 * dp).toInt(), 0, 0)
-        txt.text = "Đang tải…"
-        col.addView(bar)
-        col.addView(txt)
-        var job: Job? = null
-        val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle("Đang tải SóngTV ${info.versionName}")
-            .setView(col)
-            .setNegativeButton("Huỷ") { _, _ -> job?.cancel() }
-            .setCancelable(false)
-            .show()
-        job = act.lifecycleScope.launch {
-            val file = runCatching {
-                withContext(Dispatchers.IO) {
-                    val dir = File(act.cacheDir, "updates").apply { mkdirs() }
-                    dir.listFiles()?.forEach { it.delete() }
-                    val out = File(dir, "SongTV-${info.versionName}.apk")
-                    val conn = URL("${Store.biliBridge.trimEnd('/')}/app/apk?tag=${Uri.encode(info.tag)}").openConnection() as HttpURLConnection
-                    conn.connectTimeout = 15_000
-                    conn.readTimeout = 60_000
-                    if (conn.responseCode !in 200..299) throw Exception("Lỗi tải (HTTP ${conn.responseCode})")
-                    val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.size
-                    conn.inputStream.use { input ->
-                        out.outputStream().use { o ->
-                            val buf = ByteArray(64 * 1024)
-                            var done = 0L
-                            var lastPct = -1
-                            while (isActive) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                o.write(buf, 0, n)
-                                done += n
-                                val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                                if (pct != lastPct) {
-                                    lastPct = pct
-                                    withContext(Dispatchers.Main) {
-                                        bar.setProgressCompat(pct, true)
-                                        txt.text = "${done / 1_048_576} / ${total / 1_048_576} MB"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    conn.disconnect()
-                    if (total > 0 && out.length() < total) throw Exception("Tải chưa hết, thử lại")
-                    out
-                }
-            }
-            dialog.dismiss()
-            file.onSuccess { install(act, it) }
-                .onFailure { if (isActive) Toast.makeText(act, it.message ?: "Lỗi tải bản mới", Toast.LENGTH_LONG).show() }
-        }
-    }
-
-    private fun install(act: ComponentActivity, file: File) {
-        // Android 8+: phải cho phép SóngTV cài ứng dụng một lần
-        if (Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(act, "Bật \"Cho phép cài ứng dụng\" cho SóngTV rồi bấm Cập nhật lần nữa", Toast.LENGTH_LONG).show()
-            runCatching {
-                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")))
-            }
-            return
-        }
-        val uri = FileProvider.getUriForFile(act, "${act.packageName}.files", file)
-        val i = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { act.startActivity(i) }.onFailure {
-            Toast.makeText(act, "Không mở được trình cài đặt: ${it.message}", Toast.LENGTH_LONG).show()
+    /**
+     * Mở link tải bằng trình duyệt. App không tự cài APK (quyền "cài ứng dụng khác" khiến Google Play Protect
+     * coi app là có hại), trình duyệt tải về và Android hỏi cài như bình thường.
+     */
+    private fun openDownload(act: ComponentActivity, url: String) {
+        val ok = runCatching {
+            act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!ok) {
+            // TV thường không có trình duyệt: đưa link để nhập vào app Downloader
+            MaterialAlertDialogBuilder(ContextThemeWrapper(act, R.style.Theme_SongTV))
+                .setTitle("Tải bản mới")
+                .setMessage("Máy này chưa có trình duyệt. Cài app \"Downloader\" (by AFTVnews) từ Google Play rồi nhập địa chỉ:\n\n$url")
+                .setPositiveButton("Đóng", null)
+                .show()
         }
     }
 }

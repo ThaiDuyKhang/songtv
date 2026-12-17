@@ -542,7 +542,7 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                 }
             }
             item(key = "v") {
-                row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để cài bản mới") {
+                row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới") {
                     vn.songtv.app.Updater.check(context as androidx.activity.ComponentActivity)
                 }
             }

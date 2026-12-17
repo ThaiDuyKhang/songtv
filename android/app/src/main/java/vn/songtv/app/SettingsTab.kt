@@ -126,7 +126,7 @@ class SettingsTab(private val act: MainActivity, root: View) {
             act.startActivity(Intent(act, vn.songtv.app.tv.TvActivity::class.java))
         }
         row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})", null)
-        row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới trên GitHub và cài luôn") {
+        row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới trên GitHub") {
             Updater.check(act)
         }
         row("Mẹo", "Nhấn giữ kênh để thêm yêu thích · Trong trình phát: vuốt dọc bên phải chỉnh âm lượng, bên trái chỉnh độ sáng, chạm 2 lần để phóng to", null)
