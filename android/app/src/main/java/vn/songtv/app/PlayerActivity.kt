@@ -123,6 +123,11 @@ class PlayerActivity : AppCompatActivity() {
     private var mimeTry = 0
     private val failed = HashSet<Int>()
     private var manualPick = false
+    /** Nguồn đã từng phát được trong lần mở kênh này → bị ngắt giữa chừng thì nối lại chính nó. */
+    private val okStreams = HashSet<Int>()
+    private var reconnects = 0
+    /** Nguồn web dự phòng bắt đầu từ nguồn nào (để quy đổi lại số thứ tự). */
+    private var webStart = 0
     private var resizeIdx = 0
     private var lockedLandscape = false
     /** Toàn màn hình dọc (video dọc như phim ngắn): không xoay ngang. */
@@ -135,6 +140,8 @@ class PlayerActivity : AppCompatActivity() {
     private val hideControls = Runnable { setControls(false) }
     private val hideHint = Runnable { gestureHint.visibility = View.GONE }
     private val watchdog = Runnable { onStreamFail("hết thời gian chờ") }
+    private val stallDog = Runnable { onStreamFail("đứng hình quá lâu") }
+    private val reconnectRun = Runnable { if (!isFinishing) playCurrent() }
 
     private val isTv by lazy {
         (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -295,6 +302,7 @@ class PlayerActivity : AppCompatActivity() {
         streams = channel.ordered(Store.goodUrl(channel.id)).filterNot { it.url.contains(".mpd", true) }
             .ifEmpty { channel.streams }
         failed.clear()
+        okStreams.clear()
         manualPick = false
         Store.addRecent(channel)
 
@@ -347,8 +355,11 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         leaveWeb()
+        handler.removeCallbacks(reconnectRun)
+        handler.removeCallbacks(stallDog)
         streamIdx = i.coerceIn(0, streams.lastIndex)
         mimeTry = 0
+        reconnects = 0
         errorBox.visibility = View.GONE
         playCurrent()
     }
@@ -358,8 +369,10 @@ class PlayerActivity : AppCompatActivity() {
         val s = streams[streamIdx]
         val mime = mimesFor(s).getOrNull(mimeTry)
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(stallDog)
+        handler.removeCallbacks(reconnectRun)
         setLoading(true)
-        statusText.text = "Đang mở nguồn ${streamIdx + 1}/${streams.size}…"
+        statusText.text = if (reconnects > 0) "Đang nối lại nguồn ${streamIdx + 1}…" else "Đang mở nguồn ${streamIdx + 1}/${streams.size}…"
         updateSourceLabel()
         btnQuality.text = "Tự động"
         btnAudio.visibility = View.GONE
@@ -378,7 +391,10 @@ class PlayerActivity : AppCompatActivity() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
         val item = MediaItem.Builder().setUri(s.url).apply { if (mime != null) setMimeType(mime) }.build()
-        val source = DefaultMediaSourceFactory(ds).createMediaSource(item)
+        // Mạng chập chờn: thử tải lại mỗi đoạn nhiều lần trước khi coi là lỗi
+        val source = DefaultMediaSourceFactory(ds)
+            .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(8))
+            .createMediaSource(item)
         exo.setMediaSource(source)
         exo.prepare()
         exo.playWhenReady = true
@@ -388,7 +404,17 @@ class PlayerActivity : AppCompatActivity() {
     private fun onStreamFail(reason: String) {
         if (usingWeb) return
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(stallDog)
         player?.stop()
+        // Nguồn này vừa phát được mà bị ngắt giữa chừng (thường gặp với kênh live) → nối lại chính nó,
+        // không nhảy sang nguồn khác
+        if (streamIdx in okStreams && reconnects < 4) {
+            reconnects++
+            setLoading(true)
+            statusText.text = "Mất tín hiệu ($reason) → nối lại nguồn ${streamIdx + 1} (lần $reconnects)…"
+            handler.postDelayed(reconnectRun, 1200L * reconnects)
+            return
+        }
         if (mimeTry + 1 < mimesFor(streams[streamIdx]).size) {
             mimeTry++
             playCurrent()
@@ -397,7 +423,8 @@ class PlayerActivity : AppCompatActivity() {
         failed.add(streamIdx)
         val next = (1 until streams.size).map { (streamIdx + it) % streams.size }.firstOrNull { it !in failed }
         when {
-            manualPick && !Store.autoNext -> showError("Nguồn ${streamIdx + 1} không phát được ($reason).")
+            // Bạn tự chọn nguồn này → không tự nhảy sang nguồn khác
+            manualPick -> showError("Nguồn ${streamIdx + 1} không phát được ($reason).\nBấm Thử lại hoặc chọn nguồn khác.")
             next != null && Store.autoNext -> {
                 toast("Nguồn ${streamIdx + 1} lỗi → thử nguồn ${next + 1}")
                 streamIdx = next
@@ -410,9 +437,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun restart() {
+        // Thử lại đúng nguồn đang chọn (không quay về nguồn đầu)
         failed.clear()
-        manualPick = false
-        playStream(0)
+        playStream(streamIdx)
     }
 
     // ---------------------------------------------------------------- ExoPlayer
@@ -429,9 +456,16 @@ class PlayerActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_BUFFERING -> setLoading(true)
+                    Player.STATE_BUFFERING -> {
+                        setLoading(true)
+                        // đã phát được rồi mà đứng quá lâu → nối lại
+                        if (streamIdx in okStreams) {
+                            handler.removeCallbacks(stallDog)
+                            handler.postDelayed(stallDog, 25_000L)
+                        }
+                    }
                     Player.STATE_READY -> onReady()
-                    Player.STATE_ENDED -> onStreamFail("luồng đã kết thúc")
+                    Player.STATE_ENDED -> if (exo.isCurrentMediaItemLive || exo.duration == C.TIME_UNSET) onStreamFail("luồng bị ngắt") else setLoading(false)
                     else -> Unit
                 }
             }
@@ -443,6 +477,13 @@ class PlayerActivity : AppCompatActivity() {
                     return
                 }
                 onStreamFail(error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' '))
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                    toast("Tạm dừng vì ứng dụng khác đang dùng âm thanh — bấm Phát để xem tiếp")
+                    setControls(true)
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -481,6 +522,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun onReady() {
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(stallDog)
+        if (okStreams.add(streamIdx) || reconnects > 0) reconnects = 0
         setLoading(false)
         statusText.text = ""
         errorBox.visibility = View.GONE
@@ -519,6 +562,8 @@ class PlayerActivity : AppCompatActivity() {
         if (usingWeb) return
         usingWeb = true
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(stallDog)
+        handler.removeCallbacks(reconnectRun)
         player?.stop()
         playerView.visibility = View.GONE
         setLoading(true)
@@ -545,18 +590,21 @@ class PlayerActivity : AppCompatActivity() {
             fun onPlaying(i: Int) = runOnUiThread {
                 setLoading(false)
                 statusText.text = ""
-                if (i in streams.indices) {
-                    streamIdx = i
+                val real = (webStart + i) % streams.size.coerceAtLeast(1)
+                if (real in streams.indices) {
+                    streamIdx = real
                     updateSourceLabel()
-                    Store.setGoodUrl(channel.id, streams[i].url)
+                    Store.setGoodUrl(channel.id, streams[real].url)
                 }
                 scheduleHide()
             }
         }, "SongTV")
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
+                // thử từ nguồn đang chọn trở đi, không quay về nguồn đầu
                 val arr = org.json.JSONArray()
-                streams.forEach { arr.put(it.url) }
+                webStart = streamIdx
+                streams.indices.map { (webStart + it) % streams.size }.forEach { arr.put(streams[it].url) }
                 wv.evaluateJavascript("startPlayback($arr)", null)
             }
         }
@@ -741,6 +789,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showError(msg: String) {
         handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(stallDog)
+        handler.removeCallbacks(reconnectRun)
         setLoading(false)
         statusText.text = ""
         errorText.text = msg
