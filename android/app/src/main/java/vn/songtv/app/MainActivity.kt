@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         tabs[R.id.nav_library] = findViewById(R.id.tabLibrary)
         tabs[R.id.nav_settings] = findViewById(R.id.tabSettings)
 
+        applyNavOrder()
         home = HomeTab(this, findViewById(R.id.tabHome))
         browse = BrowseTab(this, findViewById(R.id.tabBrowse))
         library = LibraryTab(this, findViewById(R.id.tabLibrary))
@@ -132,6 +133,16 @@ class MainActivity : AppCompatActivity() {
         PlayerActivity.start(this)
     }
 
+    /** Thanh dưới theo thứ tự người dùng chọn (Cài đặt → Sắp xếp). */
+    fun applyNavOrder() {
+        val sel = nav.selectedItemId
+        nav.menu.clear()
+        Layout.arrange("nav", NAV_ITEMS) { it.key }.forEachIndexed { i, n ->
+            nav.menu.add(android.view.Menu.NONE, n.id, i, n.title).setIcon(n.icon)
+        }
+        if (nav.menu.findItem(sel) != null) nav.selectedItemId = sel
+    }
+
     /** Cầu nối / tài khoản Bilibili đổi → tải lại các hàng Bilibili ở Trang chủ. */
     fun reloadBili() = home.loadBili()
 
@@ -198,3 +209,12 @@ class MainActivity : AppCompatActivity() {
 
     fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }
+
+private class NavDef(val key: String, val id: Int, val title: String, val icon: Int)
+
+private val NAV_ITEMS = listOf(
+    NavDef("home", R.id.nav_home, "Trang chủ", R.drawable.ic_home),
+    NavDef("browse", R.id.nav_browse, "Kênh", R.drawable.ic_apps),
+    NavDef("library", R.id.nav_library, "Thư viện", R.drawable.ic_library),
+    NavDef("settings", R.id.nav_settings, "Cài đặt", R.drawable.ic_settings),
+)

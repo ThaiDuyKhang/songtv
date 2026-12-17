@@ -91,6 +91,20 @@ class SettingsTab(private val act: MainActivity, root: View) {
             }
         } else account.sub.text = "Cần nhập cầu nối trước"
 
+        section("Sắp xếp")
+        row("Các mục trên Trang chủ", "Đổi thứ tự, ẩn mục không dùng") {
+            Layout.edit(act, "Các mục trên Trang chủ", "home", Layout.HOME) { act.loadIndex(false) }
+        }
+        row("Thanh dưới", "Thứ tự các tab") {
+            Layout.edit(act, "Thanh dưới", "nav", listOf(
+                Layout.Item("home", "Trang chủ"), Layout.Item("browse", "Kênh"),
+                Layout.Item("library", "Thư viện"), Layout.Item("settings", "Cài đặt"),
+            ), hideable = false) { act.applyNavOrder() }
+        }
+        row("Các hàng video Bilibili", "Đổi thứ tự, ẩn hàng không xem") {
+            Layout.edit(act, "Các hàng video Bilibili", "bili", Layout.BILI) { act.reloadBili() }
+        }
+
         section("Ứng dụng")
         row("Mở giao diện TV", "Giao diện điều khiển bằng remote, dùng cho TV / máy chiếu") {
             act.startActivity(Intent(act, vn.songtv.app.tv.TvActivity::class.java))

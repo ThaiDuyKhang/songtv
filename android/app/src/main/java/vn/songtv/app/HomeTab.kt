@@ -49,47 +49,60 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         container.removeAllViews()
         rows.clear()
 
-        // Kênh Việt Nam luôn ở đầu trang
-        val vn = rowSection("Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
-        // Bilibili: kênh theo dõi, đề xuất, anime, phim, theo chủ đề (tải riêng, hiện khi có)
-        biliBox = LinearLayout(act).also {
-            it.orientation = LinearLayout.VERTICAL
-            container.addView(it)
-        }
-        loadBili()
-        recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
-        favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
-        val featured = rowSection("Nổi bật — nhiều nguồn phát", null, null)
-
-        // Thể loại
-        header("Thể loại", null, null)
-        val cats = chipGroup()
-        idx.categories.filter { it.id != "xxx" || Store.showNsfw }.forEach { c ->
-            act.makeChip(cats, Labels.category(c.id), false) {
-                act.openBrowse(country = "ALL", category = c.id)
-            }.isCheckable = false
-        }
-
-        // Quốc gia
-        header("Quốc gia", "Tất cả ${idx.countries.size}") { act.openBrowse(country = "", category = "") }
-        val countries = chipGroup()
-        idx.countries.sortedWith(compareByDescending<Country> { it.code == "VN" }.thenByDescending { it.count }).take(18).forEach { c ->
-            act.makeChip(countries, Labels.country(c.code, c.name), false) {
-                act.openBrowse(country = c.code, category = "")
-            }.isCheckable = false
+        // Các mục theo thứ tự người dùng chọn (Cài đặt → Sắp xếp)
+        var vn: Section? = null
+        var featured: Section? = null
+        recent = null
+        favs = null
+        biliBox = null
+        for (it in Layout.arrange("home", Layout.HOME) { it.id }) when (it.id) {
+            "vn" -> vn = rowSection("Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
+            "bili" -> {
+                // Bilibili: kênh theo dõi, đề xuất, anime, phim, theo chủ đề (tải riêng, hiện khi có)
+                biliBox = LinearLayout(act).also { b ->
+                    b.orientation = LinearLayout.VERTICAL
+                    container.addView(b)
+                }
+                loadBili()
+            }
+            "recent" -> recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
+            "fav" -> favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
+            "featured" -> featured = rowSection("Nổi bật — nhiều nguồn phát", null, null)
+            "categories" -> {
+                header("Thể loại", null, null)
+                val cats = chipGroup()
+                idx.categories.filter { c -> c.id != "xxx" || Store.showNsfw }.forEach { c ->
+                    act.makeChip(cats, Labels.category(c.id), false) {
+                        act.openBrowse(country = "ALL", category = c.id)
+                    }.isCheckable = false
+                }
+            }
+            "countries" -> {
+                header("Quốc gia", "Tất cả ${idx.countries.size}") { act.openBrowse(country = "", category = "") }
+                val countries = chipGroup()
+                idx.countries.sortedWith(compareByDescending<Country> { c -> c.code == "VN" }.thenByDescending { c -> c.count }).take(18).forEach { c ->
+                    act.makeChip(countries, Labels.country(c.code, c.name), false) {
+                        act.openBrowse(country = c.code, category = "")
+                    }.isCheckable = false
+                }
+            }
         }
 
         refreshPersonal()
 
         act.lifecycleScope.launch {
             val list = runCatching { Catalog.featured(act) }.getOrDefault(emptyList())
-            featured.adapter.submitList(act.visible(list).sortedByDescending { it.country == "VN" }.take(40))
-            featured.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            featured?.let { f ->
+                f.adapter.submitList(act.visible(list).sortedByDescending { it.country == "VN" }.take(40))
+                f.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            }
         }
         act.lifecycleScope.launch {
             val list = runCatching { Catalog.country(act, "VN") }.getOrDefault(emptyList())
-            vn.adapter.submitList(act.visible(list).take(40))
-            vn.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            vn?.let { v ->
+                v.adapter.submitList(act.visible(list).take(40))
+                v.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            }
         }
     }
 
@@ -119,8 +132,9 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
             val home = runCatching { Bili.home() }.getOrDefault(emptyList())
             if (feed.isEmpty() && home.isEmpty()) return@launch
             box.removeAllViews()
-            if (feed.isNotEmpty()) biliRow(box, "Bilibili · Mới từ kênh bạn theo dõi", feed.take(30))
-            home.forEachIndexed { i, r -> biliRow(box, if (i == 0 && feed.isEmpty()) "Bilibili · ${r.title}" else r.title, r.items) }
+            val all = listOf(Bili.Row("feed", "Mới từ kênh bạn theo dõi", feed.take(30))) + home
+            Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
+                .forEachIndexed { i, r -> biliRow(box, if (i == 0) "Bilibili · ${r.title}" else r.title, r.items) }
         }
     }
 

@@ -495,6 +495,21 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     }
                 }
             }
+            item(key = "o1") {
+                row("Sắp xếp Trang chủ", "Đổi thứ tự / ẩn") {
+                    vn.songtv.app.Layout.edit(context, "Các mục trên Trang chủ", "tvhome", vn.songtv.app.Layout.TV_HOME) { data.bump() }
+                }
+            }
+            item(key = "o2") {
+                row("Sắp xếp menu", "Thứ tự các mục bên trái") {
+                    vn.songtv.app.Layout.edit(context, "Menu bên trái", "tvnav", NAV.map { vn.songtv.app.Layout.Item(it.key, it.label) }, hideable = false) { data.bump() }
+                }
+            }
+            item(key = "o3") {
+                row("Sắp xếp hàng Bilibili", "Đổi thứ tự / ẩn") {
+                    vn.songtv.app.Layout.edit(context, "Các hàng video Bilibili", "bili", vn.songtv.app.Layout.BILI) { actions.reloadBili() }
+                }
+            }
             item(key = "v") { row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})") {} }
         }
     }

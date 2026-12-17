@@ -60,7 +60,7 @@ time.sleep(1.5)
 shot("menu-mo-rong")
 # menu: Tìm kiếm, Trang chủ, Việt Nam, Tin tức...
 key("DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP", "DPAD_UP")
-key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")  # → Bilibili
+key("DPAD_DOWN", "DPAD_DOWN", "DPAD_DOWN")  # Tìm kiếm → Trang chủ → Việt Nam → Bilibili
 key("DPAD_CENTER")
 time.sleep(12)
 shot("bilibili")

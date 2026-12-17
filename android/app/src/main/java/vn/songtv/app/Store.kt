@@ -103,6 +103,9 @@ object Store {
         }
         set(v) = prefs.edit().putString("bili_sid", v).apply()
 
+    fun layoutRaw(key: String): String = prefs.getString("layout_$key", "") ?: ""
+    fun setLayoutRaw(key: String, v: String) = prefs.edit().putString("layout_$key", v).apply()
+
     var lastCountry: String
         get() = prefs.getString("last_country", "VN") ?: "VN"
         set(v) = prefs.edit().putString("last_country", v).apply()

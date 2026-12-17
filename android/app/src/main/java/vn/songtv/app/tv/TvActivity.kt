@@ -58,15 +58,17 @@ class TvData {
             val v = visible(list)
             if (v.isNotEmpty()) rows.add(title to v.take(40))
         }
-        add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
-        bili.take(3).forEach { (t, l) -> add(t, l) }
-        add("Xem tiếp", Store.recent)
-        add("Yêu thích", Store.favorites)
-        add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
-        bili.drop(3).forEach { (t, l) -> add(t, l) }
         val byCat = { id: String -> all.filter { id in it.groups }.sortedWith(compareByDescending<Channel> { it.country == "VN" }.thenByDescending { it.streams.size }) }
-        for (id in listOf("news", "sports", "movies", "kids", "music", "entertainment", "documentary", "animation")) {
-            add(Labels.category(id), byCat(id))
+        // Thứ tự các khối do người dùng chọn (Cài đặt → Sắp xếp Trang chủ)
+        for (sec in vn.songtv.app.Layout.arrange("tvhome", vn.songtv.app.Layout.TV_HOME) { it.id }) when (sec.id) {
+            "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
+            "bili" -> bili.forEach { (t, l) -> add(t, l) }
+            "recent" -> add("Xem tiếp", Store.recent)
+            "fav" -> add("Yêu thích", Store.favorites)
+            "featured" -> add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
+            "categories" -> for (id in listOf("news", "sports", "movies", "kids", "music", "entertainment", "documentary", "animation")) {
+                add(Labels.category(id), byCat(id))
+            }
         }
         return rows
     }
@@ -87,7 +89,7 @@ private object Keys {
     const val SETTINGS = "settings"
 }
 
-private val NAV = listOf(
+internal val NAV = listOf(
     NavItem(Keys.SEARCH, "Tìm kiếm", R.drawable.ic_search),
     NavItem(Keys.HOME, "Trang chủ", R.drawable.ic_home),
     NavItem(Keys.VN, "Việt Nam", R.drawable.ic_star),
@@ -130,15 +132,12 @@ class TvActivity : ComponentActivity() {
         lifecycleScope.launch {
             val user = runCatching { vn.songtv.app.Bili.me() }.getOrNull()
             data.biliUser = user
-            val rows = ArrayList<Pair<String, List<Channel>>>()
-            if (user != null) {
-                val feed = runCatching { vn.songtv.app.Bili.feed() }.getOrDefault(emptyList())
-                if (feed.isNotEmpty()) rows.add("Bilibili · Mới từ kênh theo dõi" to feed.take(40))
-            }
-            runCatching { vn.songtv.app.Bili.home() }.getOrDefault(emptyList()).forEach { r ->
-                rows.add("Bilibili · ${r.title}" to r.items)
-            }
-            data.bili = rows
+            val feed = if (user != null) runCatching { vn.songtv.app.Bili.feed() }.getOrDefault(emptyList()) else emptyList()
+            val all = listOf(vn.songtv.app.Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) +
+                runCatching { vn.songtv.app.Bili.home() }.getOrDefault(emptyList())
+            // Thứ tự / ẩn hàng theo Cài đặt → Sắp xếp
+            data.bili = vn.songtv.app.Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
+                .map { "Bilibili · ${it.title}" to it.items }
             data.bump()
         }
     }
@@ -236,7 +235,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
             }
         }
         SideRail(
-            items = NAV,
+            items = remember(data.version) { vn.songtv.app.Layout.arrange("tvnav", NAV) { it.key } },
             selected = if (screen == "country") Keys.COUNTRIES else screen,
             requesters = requesters,
             onSelect = { screen = it.key },
