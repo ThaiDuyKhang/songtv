@@ -125,6 +125,8 @@ class PlayerActivity : AppCompatActivity() {
     private var manualPick = false
     private var resizeIdx = 0
     private var lockedLandscape = false
+    /** Toàn màn hình dọc (video dọc như phim ngắn): không xoay ngang. */
+    private var portraitFull = false
     private var unlockWhenPortrait = false
     private var volAcc = -1f
     private var brightAcc = -1f
@@ -274,7 +276,7 @@ class PlayerActivity : AppCompatActivity() {
                 when {
                     sidePanel.visibility == View.VISIBLE -> sidePanel.visibility = View.GONE
                     isTv && controls.visibility == View.VISIBLE && errorBox.visibility != View.VISIBLE -> setControls(false)
-                    !isTv && lockedLandscape && !Store.startFullscreen -> toggleFullscreen()
+                    !isTv && (portraitFull || (lockedLandscape && !Store.startFullscreen)) -> toggleFullscreen()
                     else -> finish()
                 }
             }
@@ -454,7 +456,22 @@ class PlayerActivity : AppCompatActivity() {
                 updateQualityLabel()
             }
 
-            override fun onVideoSizeChanged(videoSize: VideoSize) = updateQualityLabel()
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                updateQualityLabel()
+                // Đang toàn màn hình (do bấm nút) mà chuyển sang video khác chiều → đổi theo video
+                if (isTv) return
+                if (portraitFull && !isVerticalVideo() && videoSize.width > 0) {
+                    portraitFull = false
+                    lockedLandscape = true
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    applyLayout()
+                } else if (lockedLandscape && !Store.startFullscreen && isVerticalVideo()) {
+                    lockedLandscape = false
+                    portraitFull = true
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    applyLayout()
+                }
+            }
         })
         player = exo
         playerView.player = exo
@@ -761,10 +778,34 @@ class PlayerActivity : AppCompatActivity() {
     // Toàn màn hình / xoay / PiP
     // ======================================================================
     private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    private fun isFull() = isTv || isLandscape()
+    private fun isFull() = isTv || isLandscape() || portraitFull
+
+    /** Video dọc (cao hơn rộng), có tính tỉ lệ điểm ảnh và góc xoay của luồng. */
+    private fun isVerticalVideo(): Boolean {
+        val v = player?.videoSize ?: return false
+        if (v.width <= 0 || v.height <= 0) return false
+        var w = v.width * v.pixelWidthHeightRatio
+        var h = v.height.toFloat()
+        if (v.unappliedRotationDegrees == 90 || v.unappliedRotationDegrees == 270) w = h.also { h = w }
+        return h > w * 1.05f
+    }
 
     private fun toggleFullscreen() {
         if (isTv) return
+        if (portraitFull) {
+            // thoát toàn màn hình dọc: về bố cục thường, mở khoá xoay
+            portraitFull = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            applyLayout()
+            return
+        }
+        if (!isFull() && isVerticalVideo()) {
+            // video dọc: phóng to theo chiều dọc, khoá dọc để không bị xoay ngang
+            portraitFull = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            applyLayout()
+            return
+        }
         if (isFull()) {
             lockedLandscape = false
             unlockWhenPortrait = true
