@@ -186,6 +186,7 @@ jobs:
           api-level: 30
           arch: x86
           target: android-tv
+          profile: tv_1080p
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: python3 .github/scripts/android_tv_smoke.py "$(ls apk/*/*.apk | head -1)" shots
