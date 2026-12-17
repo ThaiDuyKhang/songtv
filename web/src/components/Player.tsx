@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ExternalLink,
@@ -27,10 +27,12 @@ const RACE = 3
 /** Mỗi nguồn được chờ tối đa bao lâu trước khi coi là chết. */
 const PER_SOURCE_MS = 11000
 
+type HlsLike = { destroy: () => void; startLoad: () => void; recoverMediaError: () => void }
+
 type Cand = {
   url: string
   video: HTMLVideoElement
-  hls: { destroy: () => void } | null
+  hls: HlsLike | null
   timer: number
   settled: boolean
 }
@@ -60,8 +62,12 @@ export function Player({
   const [full, setFull] = useState(false)
   const [showPanel, setShowPanel] = useState(true)
   const [round, setRound] = useState(0)
+  /** Nguồn người dùng tự chọn (chỉ phát đúng nguồn đó); null = tự dò nguồn chạy được. */
+  const [pick, setPick] = useState<number | null>(null)
 
-  const sources = sortStreams(channel)
+  // Thứ tự nguồn cố định trong lúc xem kênh (không xếp lại giữa chừng làm lệch số thứ tự)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => sortStreams(channel), [channel.id])
   const current = sources[Math.min(srcIdx, Math.max(sources.length - 1, 0))]
 
   useEffect(() => {
@@ -69,12 +75,13 @@ export function Player({
     setTried(0)
     setStatus('loading')
     setPlaying(false)
+    setPick(null)
     pushRecent(channel)
   }, [channel.id])
 
   /** Khởi động lại từ nguồn thứ `from` (chạy song song RACE nguồn một lượt). */
   const runRace = useCallback(
-    (from: number) => {
+    (from: number, size: number = RACE) => {
       const stage = stageRef.current
       if (!stage) return () => undefined
       stage.innerHTML = ''
@@ -107,12 +114,14 @@ export function Player({
       const win = (c: Cand) => {
         if (finished || cancelled) return
         finished = true
+        // nguồn đã chạy: huỷ hạn chờ của nó (trước đây hạn chờ này gỡ mất video sau ~11 giây)
+        window.clearTimeout(c.timer)
         cands.forEach((o) => o !== c && kill(o))
         c.video.className = 'h-full w-full bg-black object-contain'
         winner.current = c.video
         markOk(c.url)
         setSrcIdx(sources.findIndex((s) => s.u === c.url))
-        setTried(Math.min(from + RACE, sources.length))
+        setTried(Math.min(from + size, sources.length))
         setStatus('ok')
         return
       }
@@ -130,7 +139,7 @@ export function Player({
       }
 
       const build = (start: number) => {
-        const batch = sources.slice(start, start + RACE)
+        const batch = sources.slice(start, start + size)
         if (!batch.length) {
           setStatus('dead')
           return
@@ -151,8 +160,49 @@ export function Player({
           const cand: Cand = { url: s.u, video, hls: null, timer: 0, settled: false }
           cands.push(cand)
 
+          // Nguồn đang phát bị lỗi giữa chừng → nối lại chính nó vài lần, không bỏ nguồn
+          let recovers = 0
+          const recover = () => {
+            recovers += 1
+            if (recovers > 4) {
+              kill(cand)
+              setPlaying(false)
+              setStatus('dead')
+              return
+            }
+            window.setTimeout(() => {
+              if (cand.settled || cancelled) return
+              if (cand.hls) {
+                cand.hls.recoverMediaError()
+                cand.hls.startLoad()
+              } else {
+                video.src = s.u
+                video.load()
+              }
+              video.play().catch(() => undefined)
+            }, 1000 * recovers)
+          }
+
+          // Đang phát mà đứng hình quá lâu (Safari/Chrome iOS hay đứng im thay vì báo lỗi) → nối lại
+          let stallTimer = 0
+          video.addEventListener('playing', () => {
+            recovers = 0
+            window.clearTimeout(stallTimer)
+          })
+          video.addEventListener('waiting', () => {
+            if (!finished || winner.current !== video) return
+            window.clearTimeout(stallTimer)
+            stallTimer = window.setTimeout(() => {
+              if (!cand.settled && winner.current === video && video.readyState < 3) recover()
+            }, 15000)
+          })
+
           const fail = () => {
             if (cand.settled) return
+            if (finished && winner.current === video) {
+              recover()
+              return
+            }
             markFail(s.u)
             kill(cand)
             pending -= 1
@@ -214,6 +264,7 @@ export function Player({
                 hls.on(mod.default.Events.ERROR, (_e, data) => {
                   if (data?.fatal) fail()
                 })
+
               })
               .catch(fail)
           } else {
@@ -235,7 +286,8 @@ export function Player({
   )
 
   useEffect(() => {
-    const cleanup = runRace(0)
+    // tự chọn nguồn → chỉ phát đúng nguồn đó; không thì dò từ nguồn đầu
+    const cleanup = pick !== null ? runRace(pick, 1) : runRace(0)
     return () => cleanup?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runRace])
@@ -406,7 +458,9 @@ export function Player({
               <select
                 value={srcIdx}
                 onChange={(e) => {
-                  setSrcIdx(Number(e.target.value))
+                  const i = Number(e.target.value)
+                  setSrcIdx(i)
+                  setPick(i)
                   setStatus('loading')
                   setRound((r) => r + 1)
                 }}
