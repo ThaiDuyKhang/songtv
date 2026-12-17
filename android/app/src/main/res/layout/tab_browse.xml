@@ -69,7 +69,6 @@
             android:layout_height="42dp"
             android:layout_weight="1"
             android:background="@drawable/bg_search"
-            android:drawableStart="@drawable/ic_globe"
             android:drawableEnd="@drawable/ic_drop"
             android:drawableTint="@color/gold_500"
             android:text="Việt Nam"

@@ -349,7 +349,7 @@ class PlayerActivity : AppCompatActivity() {
         val s = streams[streamIdx]
         val mime = mimesFor(s).getOrNull(mimeTry)
         handler.removeCallbacks(watchdog)
-        spinner.visibility = View.VISIBLE
+        setLoading(true)
         statusText.text = "Đang mở nguồn ${streamIdx + 1}/${streams.size}…"
         updateSourceLabel()
         btnQuality.text = "Tự động"
@@ -420,7 +420,7 @@ class PlayerActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_BUFFERING -> spinner.visibility = View.VISIBLE
+                    Player.STATE_BUFFERING -> setLoading(true)
                     Player.STATE_READY -> onReady()
                     Player.STATE_ENDED -> onStreamFail("luồng đã kết thúc")
                     else -> Unit
@@ -457,7 +457,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun onReady() {
         handler.removeCallbacks(watchdog)
-        spinner.visibility = View.GONE
+        setLoading(false)
         statusText.text = ""
         errorBox.visibility = View.GONE
         Store.setGoodUrl(channel.id, streams[streamIdx].url)
@@ -497,7 +497,7 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(watchdog)
         player?.stop()
         playerView.visibility = View.GONE
-        spinner.visibility = View.VISIBLE
+        setLoading(true)
         statusText.text = "Thử trình phát dự phòng…"
         btnQuality.text = "Tự động"
 
@@ -519,7 +519,7 @@ class PlayerActivity : AppCompatActivity() {
 
             @JavascriptInterface
             fun onPlaying(i: Int) = runOnUiThread {
-                spinner.visibility = View.GONE
+                setLoading(false)
                 statusText.text = ""
                 if (i in streams.indices) {
                     streamIdx = i
@@ -717,7 +717,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showError(msg: String) {
         handler.removeCallbacks(watchdog)
-        spinner.visibility = View.GONE
+        setLoading(false)
         statusText.text = ""
         errorText.text = msg
         errorBox.visibility = View.VISIBLE
@@ -727,6 +727,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun setControls(show: Boolean) {
         handler.removeCallbacks(hideControls)
+        // dòng "Đang mở nguồn…" nằm đè thanh nút khi màn hình dọc → chỉ hiện lúc bảng điều khiển ẩn
+        statusText.visibility = if (show) View.INVISIBLE else View.VISIBLE
         if (show) {
             if (controls.visibility != View.VISIBLE) {
                 controls.alpha = 0f
@@ -975,6 +977,12 @@ class PlayerActivity : AppCompatActivity() {
         webView?.destroy()
         webView = null
         super.onDestroy()
+    }
+
+    private fun setLoading(on: Boolean) {
+        spinner.visibility = if (on) View.VISIBLE else View.GONE
+        btnPlay.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        if (!on) statusText.text = ""
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
