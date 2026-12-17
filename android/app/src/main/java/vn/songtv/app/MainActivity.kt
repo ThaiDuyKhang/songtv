@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     lateinit var home: HomeTab
+    private lateinit var biliTab: BiliTab
     lateinit var browse: BrowseTab
     lateinit var library: LibraryTab
     lateinit var settings: SettingsTab
@@ -45,12 +46,14 @@ class MainActivity : AppCompatActivity() {
         tabs[R.id.nav_home] = findViewById(R.id.tabHome)
         tabs[R.id.nav_browse] = findViewById(R.id.tabBrowse)
         tabs[R.id.nav_library] = findViewById(R.id.tabLibrary)
+        tabs[R.id.nav_bili] = findViewById(R.id.tabBili)
         tabs[R.id.nav_settings] = findViewById(R.id.tabSettings)
 
         applyNavOrder()
         home = HomeTab(this, findViewById(R.id.tabHome))
         browse = BrowseTab(this, findViewById(R.id.tabBrowse))
         library = LibraryTab(this, findViewById(R.id.tabLibrary))
+        biliTab = BiliTab(this, findViewById(R.id.tabBili))
         settings = SettingsTab(this, findViewById(R.id.tabSettings))
 
         nav.setOnItemSelectedListener { item ->
@@ -61,7 +64,17 @@ class MainActivity : AppCompatActivity() {
             if (item.itemId == R.id.nav_browse) browse.scrollTop()
         }
 
-        findViewById<View>(R.id.btnSearch).setOnClickListener { openBrowse(country = "ALL", focusSearch = true) }
+        findViewById<View>(R.id.btnSearch).setOnClickListener {
+            if (searching) browse.closeSearch() else openBrowse(country = "ALL", focusSearch = true)
+        }
+        // Android 15 vẽ tràn viền: chừa chỗ cho thanh trạng thái, thanh điều hướng và bàn phím
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mainRoot)) { v, insets ->
+            val t = androidx.core.view.WindowInsetsCompat.Type
+            val bars = insets.getInsets(t.systemBars() or t.displayCutout())
+            val ime = insets.getInsets(t.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -76,12 +89,26 @@ class MainActivity : AppCompatActivity() {
         loadIndex(false)
     }
 
+    /** Đang mở ô tìm trên thanh trên cùng. */
+    var searching = false
+        private set
+
+    fun setSearchMode(on: Boolean) {
+        searching = on
+        findViewById<View>(R.id.titleBlock).visibility = if (on) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.searchBar).visibility = if (on) View.VISIBLE else View.GONE
+        findViewById<android.widget.ImageButton>(R.id.btnSearch).setImageResource(if (on) R.drawable.ic_close else R.drawable.ic_search)
+    }
+
     private fun showTab(id: Int) {
         tabs.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
+        findViewById<View>(R.id.btnCountry).visibility = if (id == R.id.nav_browse) View.VISIBLE else View.GONE
+        if (id != R.id.nav_browse && searching) browse.closeSearch()
         when (id) {
             R.id.nav_home -> home.refreshPersonal()
             R.id.nav_library -> library.refresh()
             R.id.nav_browse -> browse.onShown()
+            R.id.nav_bili -> biliTab.onShown()
         }
     }
 
@@ -115,6 +142,10 @@ class MainActivity : AppCompatActivity() {
         browse.open(country, category, focusSearch)
     }
 
+    fun openBili() {
+        nav.selectedItemId = R.id.nav_bili
+    }
+
     fun openLibrary(tab: Int) {
         nav.selectedItemId = R.id.nav_library
         library.select(tab)
@@ -144,7 +175,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Cầu nối / tài khoản Bilibili đổi → tải lại các hàng Bilibili ở Trang chủ. */
-    fun reloadBili() = home.loadBili()
+    fun reloadBili() {
+        home.loadBili()
+        biliTab.load()
+    }
 
     fun toggleFav(ch: Channel) {
         val on = Store.toggleFav(ch)
@@ -214,6 +248,7 @@ private class NavDef(val key: String, val id: Int, val title: String, val icon: 
 
 private val NAV_ITEMS = listOf(
     NavDef("home", R.id.nav_home, "Trang chủ", R.drawable.ic_home),
+    NavDef("bili", R.id.nav_bili, "Bilibili", R.drawable.ic_play),
     NavDef("browse", R.id.nav_browse, "Kênh", R.drawable.ic_apps),
     NavDef("library", R.id.nav_library, "Thư viện", R.drawable.ic_library),
     NavDef("settings", R.id.nav_settings, "Cài đặt", R.drawable.ic_settings),

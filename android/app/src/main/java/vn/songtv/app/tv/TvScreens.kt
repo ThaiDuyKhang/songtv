@@ -427,13 +427,6 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     rev++
                 }
             }
-            item(key = "n$rev") {
-                row("Hiện kênh 18+", if (Store.showNsfw) "Bật" else "Tắt") {
-                    Store.showNsfw = !Store.showNsfw
-                    data.bump()
-                    rev++
-                }
-            }
             item(key = "b") {
                 if (editing) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -510,7 +503,11 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     vn.songtv.app.Layout.edit(context, "Các hàng video Bilibili", "bili", vn.songtv.app.Layout.BILI) { actions.reloadBili() }
                 }
             }
-            item(key = "v") { row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})") {} }
+            item(key = "v") {
+                row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để cài bản mới") {
+                    vn.songtv.app.Updater.check(context as androidx.activity.ComponentActivity)
+                }
+            }
         }
     }
 }
@@ -547,7 +544,7 @@ fun BiliScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
             TvChip("Tải lại", false, { actions.reloadBili() }, modifier = if (data.biliUser != null || !vn.songtv.app.Bili.enabled) Modifier.focusRequester(firstFocus) else Modifier)
         }
         if (vn.songtv.app.Bili.enabled && data.bili.isEmpty()) {
-            Text("Đang tải video…", style = MaterialTheme.typography.bodyLarge, color = Tv.TextDim, modifier = Modifier.padding(start = Tv.ContentStart))
+            Text(data.biliError?.let { "Chưa lấy được video từ ${Store.biliBridge}: $it" } ?: "Đang tải video…", style = MaterialTheme.typography.bodyLarge, color = Tv.TextDim, modifier = Modifier.padding(start = Tv.ContentStart))
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), modifier = Modifier.fillMaxSize()) {
             items(data.bili, key = { it.first }) { (title, list) ->

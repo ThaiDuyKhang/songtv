@@ -44,10 +44,6 @@ class SettingsTab(private val act: MainActivity, root: View) {
         toggle("Mở trình phát ở chế độ toàn màn hình", "Tắt: video ở trên, danh sách kênh ở dưới", Store.startFullscreen) { Store.startFullscreen = it }
 
         section("Nội dung")
-        toggle("Hiện kênh 18+", "Mặc định ẩn", Store.showNsfw) {
-            Store.showNsfw = it
-            act.loadIndex(false)
-        }
         row("Địa chỉ dữ liệu kênh", Store.dataBase) { editBase() }
         row("Làm mới danh sách kênh", "Xoá bộ nhớ đệm, tải lại từ máy chủ") {
             act.loadIndex(true)
@@ -97,7 +93,7 @@ class SettingsTab(private val act: MainActivity, root: View) {
         }
         row("Thanh dưới", "Thứ tự các tab") {
             Layout.edit(act, "Thanh dưới", "nav", listOf(
-                Layout.Item("home", "Trang chủ"), Layout.Item("browse", "Kênh"),
+                Layout.Item("home", "Trang chủ"), Layout.Item("bili", "Bilibili"), Layout.Item("browse", "Kênh"),
                 Layout.Item("library", "Thư viện"), Layout.Item("settings", "Cài đặt"),
             ), hideable = false) { act.applyNavOrder() }
         }
@@ -110,8 +106,8 @@ class SettingsTab(private val act: MainActivity, root: View) {
             act.startActivity(Intent(act, vn.songtv.app.tv.TvActivity::class.java))
         }
         row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})", null)
-        row("Tải bản mới", "Mở trang Releases trên GitHub") {
-            runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.RELEASES_URL))) }
+        row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới trên GitHub và cài luôn") {
+            Updater.check(act)
         }
         row("Mẹo", "Nhấn giữ kênh để thêm yêu thích · Trong trình phát: vuốt dọc bên phải chỉnh âm lượng, bên trái chỉnh độ sáng, chạm 2 lần để phóng to", null)
     }

@@ -43,6 +43,7 @@ class TvData {
     /** Hàng video Bilibili (đã có tiêu đề), hàng "kênh theo dõi" đứng đầu nếu đã đăng nhập. */
     var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
     var biliUser by mutableStateOf<Bili.User?>(null)
+    var biliError by mutableStateOf<String?>(null)
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     var version by mutableIntStateOf(0)
@@ -132,11 +133,14 @@ class TvActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            val user = runCatching { Bili.me() }.getOrNull()
+            val meR = runCatching { Bili.me() }
+            val user = meR.getOrNull()
             data.biliUser = user
             val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
-            val all = listOf(Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) +
-                runCatching { Bili.home() }.getOrDefault(emptyList())
+            val homeR = runCatching { Bili.home() }
+            val all = listOf(Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) + homeR.getOrDefault(emptyList())
+            data.biliError = (meR.exceptionOrNull() ?: homeR.exceptionOrNull())?.message
+                ?: if (all.all { it.items.isEmpty() }) "Cầu nối không trả về video nào" else null
             // Thứ tự / ẩn hàng theo Cài đặt → Sắp xếp
             data.bili = Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
                 .map { "Bilibili · ${it.title}" to it.items }

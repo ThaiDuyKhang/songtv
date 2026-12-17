@@ -190,12 +190,16 @@ class CountryAdapter(private val selected: String, private val onPick: (CountryR
 
 /** Thẻ video Bilibili (ảnh bìa 16:9, tiêu đề 2 dòng) cho hàng ngang ở Trang chủ. */
 class BiliAdapter(
+    private val fill: Boolean = false,
     private val onClick: (Channel, List<Channel>) -> Unit,
     private val onLongClick: (Channel) -> Unit,
 ) : ListAdapter<Channel, BiliAdapter.Holder>(ChannelDiff) {
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_bili, parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_bili, parent, false)
+        if (fill) v.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        return Holder(v)
+    }
 
     override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(getItem(position))
 

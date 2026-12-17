@@ -28,6 +28,7 @@ const https = require('node:https')
 const zlib = require('node:zlib')
 const { UpstreamError, request, hostAllowed } = require('./lib/http')
 const session = require('./lib/session')
+const appUpdate = require('./lib/app')
 const media = require('./lib/media')
 const tv = require('./lib/tv')
 const cn = require('./lib/cn')
@@ -337,9 +338,21 @@ const server = http.createServer(async (req, res) => {
     sendJSON(res, 200, {
       ok: true,
       upstream: LIVE_UPSTREAM,
-      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag'],
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app'],
       now: new Date().toISOString(),
     })
+    return
+  }
+
+  // Cập nhật app Android (đọc Releases GitHub bằng GITHUB_TOKEN đặt trên VPS)
+  if (path === '/app/latest' || path === '/app/apk') {
+    try {
+      if (path === '/app/latest') sendJSON(res, 200, { code: 0, data: await appUpdate.latest() })
+      else await appUpdate.sendApk(res, url.searchParams.get('tag') || '')
+    } catch (e) {
+      if (res.headersSent) res.destroy()
+      else sendJSON(res, e.status || 502, { code: -1, message: e.message })
+    }
     return
   }
 

@@ -152,6 +152,12 @@ class PlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         setContentView(R.layout.activity_player)
+        // Android 15 vẽ tràn viền: khi không toàn màn hình thì chừa chỗ thanh trạng thái / điều hướng
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.playerRoot)) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            if (barsHidden) v.setPadding(0, 0, 0, 0) else v.setPadding(b.left, b.top, b.right, b.bottom)
+            insets
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -817,8 +823,12 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private var barsHidden = false
+
     private fun hideSystemBars(hide: Boolean) {
+        barsHidden = hide
         WindowCompat.setDecorFitsSystemWindows(window, !hide)
+        findViewById<View>(R.id.playerRoot).requestApplyInsets()
         val c = WindowInsetsControllerCompat(window, window.decorView)
         if (hide) {
             c.hide(WindowInsetsCompat.Type.systemBars())

@@ -30,9 +30,10 @@ class BrowseTab(private val act: MainActivity, root: View) {
         const val MINE = "CUS"
     }
 
-    private val search: EditText = root.findViewById(R.id.browseSearch)
-    private val btnClear: View = root.findViewById(R.id.btnClearSearch)
-    private val btnCountry: TextView = root.findViewById(R.id.btnCountry)
+    // Ô tìm và nút quốc gia nằm trên thanh trên cùng (MainActivity)
+    private val search: EditText = act.findViewById(R.id.browseSearch)
+    private val btnClear: View = act.findViewById(R.id.btnClearSearch)
+    private val btnCountry: TextView = act.findViewById(R.id.btnCountry)
     private val btnReset: TextView = root.findViewById(R.id.btnResetFilter)
     private val chips: ChipGroup = root.findViewById(R.id.categoryChips)
     private val count: TextView = root.findViewById(R.id.browseCount)
@@ -96,6 +97,15 @@ class BrowseTab(private val act: MainActivity, root: View) {
         updateCountryButton()
     }
 
+    /** Đóng ô tìm trên thanh trên cùng, bỏ từ khoá. */
+    fun closeSearch() {
+        hideKeyboard()
+        search.setText("")
+        query = ""
+        act.setSearchMode(false)
+        render()
+    }
+
     fun setIndex(idx: CatalogIndex) {
         index = idx
         if (country != ALL && country != MINE && idx.countries.none { it.code == country }) country = "VN"
@@ -122,6 +132,7 @@ class BrowseTab(private val act: MainActivity, root: View) {
             }
         }
         if (focusSearch) {
+            act.setSearchMode(true)
             search.requestFocus()
             val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT)
@@ -130,10 +141,8 @@ class BrowseTab(private val act: MainActivity, root: View) {
 
     /** Nút Back: bỏ tìm kiếm / bỏ lọc trước khi rời tab. */
     fun handleBack(): Boolean {
-        if (query.isNotEmpty() || search.text.isNotEmpty()) {
-            search.setText("")
-            query = ""
-            render()
+        if (query.isNotEmpty() || search.text.isNotEmpty() || act.searching) {
+            closeSearch()
             return true
         }
         if (category.isNotEmpty()) {

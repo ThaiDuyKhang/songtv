@@ -129,8 +129,22 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         if (!Bili.enabled) return
         act.lifecycleScope.launch {
             val feed = runCatching { if (Bili.me() != null) Bili.feed() else emptyList() }.getOrDefault(emptyList())
-            val home = runCatching { Bili.home() }.getOrDefault(emptyList())
-            if (feed.isEmpty() && home.isEmpty()) return@launch
+            val homeR = runCatching { Bili.home() }
+            val home = homeR.getOrDefault(emptyList())
+            if (feed.isEmpty() && home.isEmpty()) {
+                // Không ẩn đi: báo lý do để người dùng biết vì sao chưa có video
+                box.removeAllViews()
+                val head = header("Bilibili", "Mở", { act.openBili() })
+                container.removeView(head)
+                box.addView(head)
+                val tv = TextView(act)
+                tv.text = "Chưa lấy được video từ cầu nối ${Store.biliBridge}: ${homeR.exceptionOrNull()?.message ?: "không có hàng nào"}"
+                tv.textSize = 13f
+                tv.setTextColor(ContextCompat.getColor(act, R.color.chalk_400))
+                tv.setPadding(act.dp(16), 0, act.dp(16), act.dp(4))
+                box.addView(tv)
+                return@launch
+            }
             box.removeAllViews()
             val all = listOf(Bili.Row("feed", "Mới từ kênh bạn theo dõi", feed.take(30))) + home
             Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }

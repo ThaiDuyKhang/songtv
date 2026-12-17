@@ -22,7 +22,7 @@ import java.net.URL
  * yêu thích, "Xem tiếp" dùng lại được hết. Id kênh bắt đầu bằng "bili:".
  */
 object Bili {
-    const val DEFAULT_BRIDGE = "https://bilibili.thaiduykhang.com"
+    const val DEFAULT_BRIDGE = "https://bili.thaiduykhang.com"
 
     class BiliException(message: String, val code: Int = 0) : Exception(message)
     data class Row(val key: String, val title: String, val items: List<Channel>)
@@ -103,6 +103,9 @@ object Bili {
             if (items.isEmpty()) null else Row(r.s("key"), r.s("title"), items)
         }
     }
+
+    /** Tìm video bilibili.tv. */
+    suspend fun search(text: String): List<Channel> = cards((call("tv/search?q=${q(text)}") as? JSONObject)?.optJSONArray("items"))
 
     /** Video mới từ các kênh đang theo dõi (mới nhất trước). Cần đăng nhập. */
     suspend fun feed(): List<Channel> = cards((call("tv/feed?pn=1") as? JSONObject)?.optJSONArray("items"))

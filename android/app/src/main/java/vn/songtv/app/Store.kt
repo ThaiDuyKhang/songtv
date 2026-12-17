@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /** Dữ liệu lưu trên máy: yêu thích, đã xem, playlist riêng, nguồn phát tốt, cài đặt. */
 object Store {
-    const val DEFAULT_BASE = "https://songtv-k7m2.web.zaka.live"
+    const val DEFAULT_BASE = "https://tv.thaiduykhang.com"
     const val RELEASES_URL = "https://github.com/ThaiDuyKhang/songtv/releases"
 
     private lateinit var prefs: SharedPreferences
@@ -80,9 +80,8 @@ object Store {
         get() = prefs.getBoolean("auto_pip", true)
         set(v) = prefs.edit().putBoolean("auto_pip", v).apply()
 
-    var showNsfw: Boolean
-        get() = prefs.getBoolean("nsfw", false)
-        set(v) = prefs.edit().putBoolean("nsfw", v).apply()
+    /** Kênh 18+ luôn ẩn (đã bỏ cài đặt). */
+    val showNsfw: Boolean get() = false
 
     var startFullscreen: Boolean
         get() = prefs.getBoolean("start_full", false)
