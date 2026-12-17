@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -61,6 +62,7 @@ class TvActions(
     val openCountry: (String) -> Unit,
     val reload: () -> Unit,
     val reloadBili: () -> Unit = {},
+    val openBiliChannel: (vn.songtv.app.Bili.Ch) -> Unit = {},
 )
 
 private val GridCellsTv = GridCells.Adaptive(180.dp)
@@ -547,6 +549,9 @@ fun BiliScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
             Text(data.biliError?.let { "Chưa lấy được video từ ${Store.biliBridge}: $it" } ?: "Đang tải video…", style = MaterialTheme.typography.bodyLarge, color = Tv.TextDim, modifier = Modifier.padding(start = Tv.ContentStart))
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), modifier = Modifier.fillMaxSize()) {
+            if (data.biliChannels.isNotEmpty()) {
+                item(key = "_channels") { FollowedRow(data.biliChannels, actions.openBiliChannel) }
+            }
             items(data.bili, key = { it.first }) { (title, list) ->
                 ChannelRow(
                     title = title.removePrefix("Bilibili · "),
@@ -554,6 +559,104 @@ fun BiliScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
                     onPlay = { ch, l -> actions.play(ch, l, title) },
                     onFocusChannel = {},
                     onLongClick = actions.toggleFav,
+                )
+            }
+        }
+    }
+}
+
+/** Hàng kênh đang theo dõi (ảnh đại diện tròn); OK để xem toàn bộ video của kênh. */
+@Composable
+private fun FollowedRow(chans: List<vn.songtv.app.Bili.Ch>, onOpen: (vn.songtv.app.Bili.Ch) -> Unit) {
+    Column(Modifier.padding(bottom = 18.dp)) {
+        Text(
+            "Kênh đang theo dõi · ${chans.size}",
+            style = MaterialTheme.typography.titleLarge,
+            color = Tv.Text,
+            modifier = Modifier.padding(start = Tv.ContentStart, bottom = 12.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(chans, key = { it.id }) { c ->
+                TvFocusable(
+                    onClick = { onOpen(c) },
+                    modifier = Modifier.width(120.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    focusedContainer = Tv.SurfaceHigh,
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = c.face,
+                            contentDescription = c.name,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Tv.Surface),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(c.name, style = MaterialTheme.typography.labelLarge, color = Tv.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Trang một kênh Bilibili: toàn bộ video (mới nhất trước), tự tải thêm khi kéo gần cuối. */
+@Composable
+fun BiliChannelScreen(c: vn.songtv.app.Bili.Ch, actions: TvActions, firstFocus: FocusRequester) {
+    val items = remember(c.id) { androidx.compose.runtime.mutableStateListOf<Channel>() }
+    var pn by remember(c.id) { mutableStateOf(1) }
+    var more by remember(c.id) { mutableStateOf(true) }
+    var loading by remember(c.id) { mutableStateOf(false) }
+    var error by remember(c.id) { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun load() {
+        if (loading || !more) return
+        loading = true
+        scope.launch {
+            runCatching { vn.songtv.app.Bili.channelVideos(c.id, pn) }
+                .onSuccess { (list, hasMore) ->
+                    items.addAll(list.filter { n -> items.none { it.id == n.id } })
+                    more = hasMore
+                    pn++
+                }
+                .onFailure { error = it.message; more = false }
+            loading = false
+        }
+    }
+    LaunchedEffect(c.id) { load() }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(
+            c.name,
+            when {
+                error != null -> "Không tải được video: $error"
+                items.isEmpty() -> "Đang tải video…"
+                else -> listOf(if (c.fans.isNotBlank()) "${c.fans} người theo dõi" else "", "${items.size}${if (more) "+" else ""} video")
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+            },
+        )
+        LazyVerticalGrid(
+            columns = GridCellsTv,
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(items, key = { _, ch -> ch.id }) { i, ch ->
+                if (i >= items.size - 8) LaunchedEffect(items.size) { load() }
+                ChannelCard(
+                    ch,
+                    onClick = { actions.play(ch, items.toList(), c.name) },
+                    modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    onLongClick = { actions.toggleFav(ch) },
+                    fill = true,
                 )
             }
         }

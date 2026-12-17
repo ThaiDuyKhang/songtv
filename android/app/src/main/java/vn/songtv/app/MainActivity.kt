@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     nav.selectedItemId == R.id.nav_browse && browse.handleBack() -> Unit
+                    nav.selectedItemId == R.id.nav_bili && biliTab.handleBack() -> Unit
                     nav.selectedItemId != R.id.nav_home -> nav.selectedItemId = R.id.nav_home
                     else -> finish()
                 }

@@ -27,6 +27,8 @@ object Bili {
     class BiliException(message: String, val code: Int = 0) : Exception(message)
     data class Row(val key: String, val title: String, val items: List<Channel>)
     data class User(val id: String, val name: String, val face: String)
+    /** Kênh (người đăng) trên bilibili.tv. */
+    data class Ch(val id: String, val name: String, val face: String, val fans: String)
 
     fun isBili(ch: Channel) = ch.id.startsWith("bili:")
     val enabled get() = Store.biliBridge.isNotBlank()
@@ -102,6 +104,28 @@ object Bili {
             val items = cards(r.optJSONArray("items"))
             if (items.isEmpty()) null else Row(r.s("key"), r.s("title"), items)
         }
+    }
+
+    private fun ch(o: JSONObject) = Ch(o.s("id"), o.s("name"), o.s("face"), o.s("fans"))
+
+    /** Tất cả kênh đang theo dõi (tối đa ~200), theo thứ tự đã sắp ở Cài đặt của web nếu có. */
+    suspend fun following(): List<Ch> {
+        val out = ArrayList<Ch>()
+        var cursor = "0"
+        repeat(10) {
+            val d = call("tv/following?cursor=${q(cursor)}") as? JSONObject ?: return@repeat
+            val arr = d.optJSONArray("items")
+            if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o -> ch(o).takeIf { it.id.isNotBlank() }?.let(out::add) }
+            cursor = d.s("cursor")
+            if (!d.optBoolean("hasMore") || cursor.isBlank()) return out.distinctBy { it.id }
+        }
+        return out.distinctBy { it.id }
+    }
+
+    /** Video của một kênh, mới nhất trước; trang [pn] (20 video / trang). Trả về (video, còn nữa không). */
+    suspend fun channelVideos(mid: String, pn: Int): Pair<List<Channel>, Boolean> {
+        val d = call("tv/channel?mid=${q(mid)}&pn=$pn") as? JSONObject ?: return emptyList<Channel>() to false
+        return cards(d.optJSONArray("items")) to d.optBoolean("hasMore")
     }
 
     /** Tìm video bilibili.tv. */

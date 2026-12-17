@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import coil.load
 
 /** Tab Bilibili: tài khoản, tìm video, các hàng video (kênh theo dõi, đề xuất, anime, phim…). */
 class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayout) {
@@ -22,6 +23,8 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
     private val adapters = mutableListOf<BiliAdapter>()
     private var job: Job? = null
     private var loadedOnce = false
+    /** Đang xem trang một kênh (Back để quay lại danh sách). */
+    private var openCh: Bili.Ch? = null
 
     init {
         root.setColorSchemeResources(R.color.gold_500)
@@ -34,8 +37,17 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         adapters.forEach { it.refreshFavMarks() }
     }
 
+    /** Back trên điện thoại: đang ở trang kênh thì về danh sách. */
+    fun handleBack(): Boolean {
+        if (openCh == null) return false
+        openCh = null
+        load()
+        return true
+    }
+
     fun load() {
         loadedOnce = true
+        openCh = null
         job?.cancel()
         list.removeAllViews()
         adapters.clear()
@@ -61,6 +73,10 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                 status.setOnClickListener { BiliLogin.show(act) { act.reloadBili() } }
                 status.append("  Bấm để đăng nhập ›")
             }
+            if (user != null) {
+                val chans = runCatching { Bili.following() }.getOrDefault(emptyList())
+                if (chans.isNotEmpty()) channelRow(chans)
+            }
             val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
             val home = runCatching { Bili.home() }
             root.isRefreshing = false
@@ -70,6 +86,124 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                 note("Chưa lấy được video: ${home.exceptionOrNull()?.message ?: "cầu nối không trả về hàng nào"}.\nNếu cầu nối trên VPS là bản cũ, hãy cập nhật (git pull rồi khởi động lại).")
             }
             rows.forEach { row(it.title, it.items) }
+        }
+    }
+
+    /** Hàng ảnh đại diện các kênh đang theo dõi; bấm để xem toàn bộ video của kênh. */
+    private fun channelRow(chans: List<Bili.Ch>) {
+        val tv = TextView(act)
+        tv.text = "Kênh đang theo dõi · ${chans.size}"
+        tv.textSize = 17f
+        tv.paint.isFakeBoldText = true
+        tv.setTextColor(ContextCompat.getColor(act, R.color.chalk_100))
+        tv.setPadding(act.dp(16), act.dp(18), act.dp(16), act.dp(8))
+        list.addView(tv)
+        val rv = RecyclerView(act)
+        rv.layoutManager = LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false)
+        rv.setPadding(act.dp(10), 0, act.dp(10), 0)
+        rv.clipToPadding = false
+        rv.adapter = ChAdapter(chans) { openChannel(it) }
+        list.addView(rv)
+    }
+
+    /** Trang kênh: toàn bộ video, mới nhất trước, bấm "Xem thêm" để tải tiếp. */
+    private fun openChannel(c: Bili.Ch) {
+        job?.cancel()
+        openCh = c
+        list.removeAllViews()
+        adapters.clear()
+        val head = TextView(act)
+        head.text = "‹  ${c.name}"
+        head.textSize = 19f
+        head.paint.isFakeBoldText = true
+        head.setTextColor(ContextCompat.getColor(act, R.color.chalk_100))
+        head.setPadding(act.dp(16), act.dp(16), act.dp(16), act.dp(4))
+        head.isClickable = true
+        head.isFocusable = true
+        head.setOnClickListener { handleBack() }
+        list.addView(head)
+        val st = note(if (c.fans.isNotBlank()) "${c.fans} người theo dõi · đang tải video…" else "Đang tải video…")
+        val rv = RecyclerView(act)
+        val span = (act.resources.configuration.screenWidthDp / 200).coerceIn(2, 6)
+        rv.layoutManager = GridLayoutManager(act, span)
+        rv.isNestedScrollingEnabled = false
+        rv.setPadding(act.dp(8), 0, act.dp(8), 0)
+        val all = ArrayList<Channel>()
+        val ad = BiliAdapter(fill = true, onClick = { ch, _ -> act.play(ch, all.toList(), c.name) }, onLongClick = { act.toggleFav(it) })
+        rv.adapter = ad
+        adapters.add(ad)
+        list.addView(rv)
+        val more = TextView(act)
+        more.text = "Xem thêm video"
+        more.gravity = Gravity.CENTER
+        more.textSize = 14f
+        more.setTextColor(ContextCompat.getColor(act, R.color.gold_400))
+        more.setBackgroundResource(R.drawable.bg_search)
+        more.isClickable = true
+        more.isFocusable = true
+        more.visibility = View.GONE
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, act.dp(46))
+        lp.setMargins(act.dp(16), act.dp(14), act.dp(16), 0)
+        list.addView(more, lp)
+        var pn = 1
+        fun page() {
+            more.isEnabled = false
+            more.text = "Đang tải…"
+            job = act.lifecycleScope.launch {
+                val r = runCatching { Bili.channelVideos(c.id, pn) }
+                more.isEnabled = true
+                more.text = "Xem thêm video"
+                r.onSuccess { (items, hasMore) ->
+                    all.addAll(items.filter { n -> all.none { it.id == n.id } })
+                    ad.submitList(all.toList())
+                    st.text = listOf(if (c.fans.isNotBlank()) "${c.fans} người theo dõi" else "", "${all.size} video" + if (hasMore) "+" else "")
+                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    pn++
+                    more.visibility = if (hasMore) View.VISIBLE else View.GONE
+                }.onFailure { st.text = "Không tải được video: ${it.message}" }
+            }
+        }
+        more.setOnClickListener { page() }
+        page()
+    }
+
+    private class ChAdapter(val items: List<Bili.Ch>, val onClick: (Bili.Ch) -> Unit) : RecyclerView.Adapter<ChAdapter.H>() {
+        class H(v: View, val img: android.widget.ImageView, val name: TextView) : RecyclerView.ViewHolder(v)
+
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): H {
+            val ctx = parent.context
+            val d = ctx.resources.displayMetrics.density
+            val col = LinearLayout(ctx)
+            col.orientation = LinearLayout.VERTICAL
+            col.gravity = Gravity.CENTER_HORIZONTAL
+            col.setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt())
+            col.isClickable = true
+            col.isFocusable = true
+            col.setBackgroundResource(R.drawable.bg_row)
+            val img = android.widget.ImageView(ctx)
+            img.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            col.addView(img, LinearLayout.LayoutParams((60 * d).toInt(), (60 * d).toInt()))
+            val name = TextView(ctx)
+            name.textSize = 12f
+            name.maxLines = 2
+            name.gravity = Gravity.CENTER
+            name.ellipsize = android.text.TextUtils.TruncateAt.END
+            name.setTextColor(ContextCompat.getColor(ctx, R.color.chalk_200))
+            name.setPadding(0, (6 * d).toInt(), 0, 0)
+            col.addView(name, LinearLayout.LayoutParams((78 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+            return H(col, img, name)
+        }
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(h: H, position: Int) {
+            val c = items[position]
+            h.name.text = c.name
+            h.img.load(c.face) {
+                crossfade(true)
+                transformations(coil.transform.CircleCropTransformation())
+            }
+            h.itemView.setOnClickListener { onClick(c) }
         }
     }
 

@@ -44,6 +44,7 @@ class TvData {
     var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
     var biliUser by mutableStateOf<Bili.User?>(null)
     var biliError by mutableStateOf<String?>(null)
+    var biliChannels by mutableStateOf<List<Bili.Ch>>(emptyList())
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     var version by mutableIntStateOf(0)
@@ -136,6 +137,7 @@ class TvActivity : ComponentActivity() {
             val meR = runCatching { Bili.me() }
             val user = meR.getOrNull()
             data.biliUser = user
+            data.biliChannels = if (user != null) runCatching { Bili.following() }.getOrDefault(emptyList()) else emptyList()
             val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
             val homeR = runCatching { Bili.home() }
             val all = listOf(Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) + homeR.getOrDefault(emptyList())
@@ -177,6 +179,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(Keys.HOME) }
     var country by remember { mutableStateOf<String?>(null) }
+    var biliCh by remember { mutableStateOf<Bili.Ch?>(null) }
     val requesters = remember { NAV.associate { it.key to FocusRequester() } }
     val contentFocus = remember { FocusRequester() }
 
@@ -203,12 +206,20 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
             },
             reload = { reload(true) },
             reloadBili = reloadBili,
+            openBiliChannel = { c ->
+                biliCh = c
+                screen = "bilich"
+            },
         )
     }
 
     // Back: từ màn hình con về Trang chủ; ở Trang chủ thì thoát app như thường
     BackHandler(enabled = screen != Keys.HOME) {
-        screen = if (screen == "country") Keys.COUNTRIES else Keys.HOME
+        screen = when (screen) {
+            "country" -> Keys.COUNTRIES
+            "bilich" -> Keys.BILI
+            else -> Keys.HOME
+        }
         scope.launch { requesters[screen]?.requestWithRetry() }
     }
 
@@ -223,7 +234,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
             .fillMaxSize()
             .background(Tv.Background),
     ) {
-        key(screen, country) {
+        key(screen, country, biliCh?.id) {
             when (screen) {
                 Keys.HOME -> HomeScreen(data, actions, contentFocus)
                 Keys.SEARCH -> SearchScreen(data, actions, contentFocus)
@@ -235,6 +246,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
                 Keys.KIDS -> GridScreen("Thiếu nhi", data, actions, contentFocus, category = "kids")
                 Keys.MUSIC -> GridScreen("Âm nhạc", data, actions, contentFocus, category = "music")
                 Keys.COUNTRIES -> CountriesScreen(data, actions, contentFocus)
+                "bilich" -> biliCh?.let { BiliChannelScreen(it, actions, contentFocus) }
                 "country" -> GridScreen(Labels.country(country ?: ""), data, actions, contentFocus, country = country)
                 Keys.LIBRARY -> LibraryScreen(data, actions, contentFocus)
                 Keys.SETTINGS -> SettingsScreen(data, actions, contentFocus)
@@ -242,7 +254,11 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
         }
         SideRail(
             items = remember(data.version) { Layout.arrange("tvnav", NAV) { it.key } },
-            selected = if (screen == "country") Keys.COUNTRIES else screen,
+            selected = when (screen) {
+                "country" -> Keys.COUNTRIES
+                "bilich" -> Keys.BILI
+                else -> screen
+            },
             requesters = requesters,
             onSelect = { screen = it.key },
         )
