@@ -114,3 +114,51 @@ jobs:
           fi
           printf '%s' "$body" | head -c 60000 > "$RUNNER_TEMP/comment.md"
           gh api "repos/${{ github.repository }}/commits/${GITHUB_SHA}/comments" -F body=@"$RUNNER_TEMP/comment.md"
+
+  # Thử APK trên máy ảo Android: chụp ảnh các màn hình, bắt crash. Ảnh đính vào release "android-test".
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: apk
+      - name: Bật KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Máy ảo Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 .github/scripts/android_smoke.py "$(ls apk/*/*.apk | head -1)" shots
+      - name: Đính ảnh vào release android-test
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          gh release view android-test >/dev/null 2>&1 || \
+            gh release create android-test --prerelease --title "Ảnh thử app trên máy ảo" --notes "Tự cập nhật mỗi lần build." --target "$GITHUB_SHA"
+          gh release upload android-test shots/* --clobber
+          {
+            echo "🤖 **Thử trên máy ảo Android 11** · commit ${GITHUB_SHA::7}"
+            echo '```'
+            cat shots/steps.txt
+            echo '```'
+            if grep -q "FATAL EXCEPTION" shots/crash.txt; then
+              echo '**Crash:**'
+              echo '```'
+              head -c 6000 shots/crash.txt
+              echo '```'
+            fi
+          } > comment.md
+          gh api "repos/${{ github.repository }}/commits/${GITHUB_SHA}/comments" -F body=@comment.md
