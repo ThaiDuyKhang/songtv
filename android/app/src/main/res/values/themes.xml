@@ -17,6 +17,8 @@
         <item name="android:textColorPrimary">@color/chalk_100</item>
         <item name="android:textColorSecondary">@color/chalk_300</item>
         <item name="android:textColorHint">@color/chalk_400</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.SongTV.Dialog</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SongTV.BottomSheet</item>
     </style>
@@ -52,6 +54,7 @@
         <item name="chipStrokeColor">@color/chip_stroke</item>
         <item name="chipStrokeWidth">1dp</item>
         <item name="checkedIconVisible">false</item>
+        <item name="android:fontFamily">@font/inter</item>
         <item name="android:textSize">13sp</item>
         <item name="chipMinHeight">36dp</item>
     </style>

@@ -34,7 +34,7 @@ class LibraryTab(private val act: MainActivity, root: View) {
         val span = (act.resources.configuration.screenWidthDp / 118).coerceIn(2, 8)
         grid.layoutManager = GridLayoutManager(act, span)
         grid.adapter = adapter
-        listOf("♥ Yêu thích", "Đã xem", "★ Của tôi").forEachIndexed { i, t ->
+        listOf("Yêu thích", "Đã xem", "Của tôi").forEachIndexed { i, t ->
             chips.add(act.makeChip(tabs, t, i == current) { select(i) })
         }
         action.setOnClickListener { onAction() }
@@ -53,9 +53,9 @@ class LibraryTab(private val act: MainActivity, root: View) {
             RECENT -> act.visible(Store.recent)
             else -> Store.custom
         }
-        chips.getOrNull(0)?.text = "♥ Yêu thích · ${Store.favorites.size}"
+        chips.getOrNull(0)?.text = "Yêu thích · ${Store.favorites.size}"
         chips.getOrNull(1)?.text = "Đã xem · ${Store.recent.size}"
-        chips.getOrNull(2)?.text = "★ Của tôi · ${Store.custom.size}"
+        chips.getOrNull(2)?.text = "Của tôi · ${Store.custom.size}"
         adapter.showCountry = current != MINE
         adapter.submitList(list)
         info.text = when (current) {
@@ -67,7 +67,7 @@ class LibraryTab(private val act: MainActivity, root: View) {
         action.text = if (current == RECENT) "Xoá lịch sử" else "Nhập playlist"
         empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when (current) {
-            FAV -> "Chưa có kênh yêu thích.\nNhấn giữ một kênh, hoặc bấm ♥ trong trình phát."
+            FAV -> "Chưa có kênh yêu thích.\nNhấn giữ một kênh, hoặc bấm nút trái tim trong trình phát."
             RECENT -> "Chưa xem kênh nào."
             else -> "Chưa có playlist riêng.\nBấm “Nhập playlist” để thêm link .m3u hoặc tài khoản Xtream."
         }

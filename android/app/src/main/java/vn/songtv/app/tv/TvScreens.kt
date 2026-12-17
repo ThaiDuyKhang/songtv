@@ -1,0 +1,477 @@
+package vn.songtv.app.tv
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import vn.songtv.app.BuildConfig
+import vn.songtv.app.Channel
+import vn.songtv.app.Labels
+import vn.songtv.app.Store
+
+/** Việc mà màn hình gọi ngược lên TvApp. */
+class TvActions(
+    val play: (Channel, List<Channel>, String) -> Unit,
+    val toggleFav: (Channel) -> Unit,
+    val openCountry: (String) -> Unit,
+    val reload: () -> Unit,
+)
+
+private val GridCellsTv = GridCells.Adaptive(CardWidth + 22.dp)
+
+// ===================================================================== Trang chủ
+/**
+ * Trang chủ kiểu "Spotlight" của PhimTV: phía trên là kênh đang được chọn (ảnh lớn, tên, thông tin),
+ * nền đổi màu theo kênh; phía dưới là các hàng: Việt Nam, Xem tiếp, Yêu thích, Nổi bật, theo thể loại.
+ */
+@Composable
+fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    var spot by remember { mutableStateOf<Channel?>(null) }
+    val current = spot ?: data.vn.firstOrNull() ?: data.featured.firstOrNull()
+    val tint by animateColorAsState(current?.let { channelHue(it.id) } ?: Tv.Surface, tween(400), label = "tint")
+
+    val rows = remember(data.version) { data.homeRows() }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.55f), Tv.Background), radius = 1400f)),
+        )
+        Column(Modifier.fillMaxSize()) {
+            // Banner
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(250.dp)
+                    .padding(start = Tv.ContentStart, end = Tv.Gutter, top = 34.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (current != null) {
+                    ChannelArt(
+                        current,
+                        Modifier
+                            .size(336.dp, 189.dp)
+                            .background(Tv.Surface, RoundedCornerShape(16.dp))
+                            .padding(0.dp),
+                        big = true,
+                    )
+                    Spacer(Modifier.width(32.dp))
+                    Column(Modifier.widthIn(max = 640.dp)) {
+                        Text(
+                            "ĐANG CHỌN",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Tv.Primary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(current.name, style = MaterialTheme.typography.displaySmall, color = Tv.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            listOf(channelMeta(current), "${current.streams.size} nguồn phát").filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Tv.TextDim,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "OK: xem ngay   ·   Giữ OK: thêm / bỏ yêu thích   ·   Trái: mở menu",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Tv.TextDim.copy(alpha = 0.8f),
+                        )
+                    }
+                } else if (data.loading) {
+                    CircularProgressIndicator(color = Tv.Primary)
+                }
+            }
+            if (data.error != null && rows.isEmpty()) {
+                Text(
+                    data.error ?: "",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Tv.TextDim,
+                    modifier = Modifier.padding(start = Tv.ContentStart, top = 20.dp),
+                )
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(top = 6.dp, bottom = 60.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(rows, key = { it.first }) { (title, list) ->
+                    ChannelRow(
+                        title = title,
+                        items = list,
+                        onPlay = { ch, l -> actions.play(ch, l, title) },
+                        onFocusChannel = { spot = it },
+                        onLongClick = actions.toggleFav,
+                        firstFocus = if (title == rows.firstOrNull()?.first) firstFocus else null,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ===================================================================== Lưới kênh có bộ lọc
+/**
+ * Lưới kênh. [country] = mã nước (null = mọi nước), [category] = thể loại cố định (null = không cố định).
+ * Hàng nút phía trên để lọc thêm: theo thể loại (khi xem 1 nước) hoặc theo nước (khi xem 1 thể loại).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun GridScreen(
+    title: String,
+    data: TvData,
+    actions: TvActions,
+    firstFocus: FocusRequester,
+    country: String? = null,
+    category: String? = null,
+    source: List<Channel>? = null,
+) {
+    val base = remember(data.version, country, category, source) {
+        (source ?: data.all).let { l -> if (country != null) l.filter { it.country == country } else l }
+            .let { l -> if (category != null) l.filter { category in it.groups } else l }
+            .let { data.visible(it) }
+            .sortedWith(compareByDescending<Channel> { it.country == "VN" }.thenByDescending { it.streams.size })
+    }
+    // Bộ lọc phụ
+    val filters: List<Pair<String, String>> = remember(base, country, category) {
+        if (category != null || country == null) {
+            base.groupingBy { it.country }.eachCount().entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.key == "VN" }.thenByDescending { it.value })
+                .map { it.key to "${Labels.country(it.key)} · ${it.value}" }
+        } else {
+            val counts = HashMap<String, Int>()
+            base.forEach { ch -> ch.groups.distinct().forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+            counts.entries.sortedByDescending { it.value }.map { it.key to "${Labels.category(it.key)} · ${it.value}" }
+        }
+    }
+    var filter by remember(country, category) { mutableStateOf<String?>(null) }
+    val shown = remember(base, filter) {
+        when {
+            filter == null -> base
+            category != null || country == null -> base.filter { it.country == filter }
+            else -> base.filter { filter in it.groups }
+        }
+    }
+    val listTitle = buildString {
+        append(title)
+        filters.find { it.first == filter }?.let { append(" · ").append(it.second.substringBefore(" ·")) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(title, if (data.loading && base.isEmpty()) "Đang tải danh sách kênh…" else "${Labels.countLabel(shown.size)} kênh")
+        if (filters.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(bottom = 18.dp)
+                    .focusRestorer(),
+            ) {
+                item(key = "_all") { TvChip("Tất cả · ${base.size}", filter == null, { filter = null }) }
+                items(filters, key = { it.first }) { (key, label) -> TvChip(label, filter == key, { filter = key }) }
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCellsTv,
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (shown.isEmpty() && !data.loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("Không có kênh nào.", style = MaterialTheme.typography.bodyLarge, color = Tv.TextDim)
+                }
+            }
+            itemsIndexed(shown, key = { _, ch -> ch.id }) { i, ch ->
+                ChannelCard(
+                    ch,
+                    onClick = { actions.play(ch, shown, listTitle) },
+                    modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    onLongClick = { actions.toggleFav(ch) },
+                    showCountry = country == null,
+                )
+            }
+        }
+    }
+}
+
+// ===================================================================== Quốc gia
+@Composable
+fun CountriesScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    val countries = data.index?.countries.orEmpty()
+        .sortedWith(compareByDescending<vn.songtv.app.Country> { it.code == "VN" }.thenByDescending { it.count })
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Quốc gia", "${countries.size} nước · châu Á và Mỹ")
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(240.dp),
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            itemsIndexed(countries, key = { _, c -> c.code }) { i, c ->
+                TvFocusable(
+                    onClick = { actions.openCountry(c.code) },
+                    modifier = Modifier
+                        .height(86.dp)
+                        .then(if (i == 0) Modifier.focusRequester(firstFocus) else Modifier),
+                    shape = RoundedCornerShape(14.dp),
+                    container = Tv.Surface,
+                    focusedContainer = Tv.SurfaceHigh,
+                    glow = true,
+                ) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .background(Tv.SurfaceHigh, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(c.code, style = MaterialTheme.typography.titleSmall, color = Tv.Primary) }
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(Labels.country(c.code, c.name), style = MaterialTheme.typography.titleMedium, color = Tv.Text, maxLines = 1)
+                            Text("${c.count} kênh", style = MaterialTheme.typography.labelMedium, color = Tv.TextDim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ===================================================================== Yêu thích & đã xem
+@Composable
+fun LibraryScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    var tab by remember { mutableStateOf(0) }
+    val list = remember(data.version, tab) { data.visible(if (tab == 0) Store.favorites else Store.recent) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Của tôi", "Giữ OK trên một kênh bất kỳ để thêm / bỏ yêu thích")
+        Row(Modifier.padding(start = Tv.ContentStart, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TvChip("Yêu thích · ${Store.favorites.size}", tab == 0, { tab = 0 })
+            TvChip("Đã xem · ${Store.recent.size}", tab == 1, { tab = 1 })
+        }
+        if (list.isEmpty()) {
+            Text(
+                if (tab == 0) "Chưa có kênh yêu thích." else "Chưa xem kênh nào.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Tv.TextDim,
+                modifier = Modifier.padding(start = Tv.ContentStart),
+            )
+        }
+        LazyVerticalGrid(
+            columns = GridCellsTv,
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            itemsIndexed(list, key = { _, ch -> ch.id }) { i, ch ->
+                ChannelCard(
+                    ch,
+                    onClick = { actions.play(ch, list, if (tab == 0) "Yêu thích" else "Đã xem") },
+                    modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    onLongClick = { actions.toggleFav(ch) },
+                )
+            }
+        }
+    }
+}
+
+// ===================================================================== Tìm kiếm
+@Composable
+fun SearchScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    var q by remember { mutableStateOf("") }
+    val results = remember(q, data.version) {
+        val f = Labels.fold(q.trim())
+        if (f.length < 2) emptyList()
+        else data.visible(data.all).filter { Labels.fold(it.name).contains(f) }
+            .sortedWith(compareBy<Channel>({ if (Labels.fold(it.name).startsWith(f)) 0 else 1 }, { it.country != "VN" }, { it.name.length }))
+            .take(300)
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Tìm kênh", "Gõ tên kênh, không cần dấu — ví dụ: vtv, htv, thoi su")
+        OutlinedTextField(
+            value = q,
+            onValueChange = { q = it },
+            singleLine = true,
+            placeholder = { Text("Tên kênh…", color = Tv.TextDim) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Tv.Primary,
+                unfocusedBorderColor = Tv.SurfaceHigh,
+                focusedTextColor = Tv.Text,
+                unfocusedTextColor = Tv.Text,
+                cursorColor = Tv.Primary,
+            ),
+            textStyle = MaterialTheme.typography.titleLarge,
+            modifier = Modifier
+                .padding(start = Tv.ContentStart, end = Tv.Gutter, bottom = 20.dp)
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .focusRequester(firstFocus),
+        )
+        if (q.trim().length >= 2 && results.isEmpty()) {
+            Text("Không tìm thấy kênh nào.", color = Tv.TextDim, modifier = Modifier.padding(start = Tv.ContentStart))
+        }
+        LazyVerticalGrid(
+            columns = GridCellsTv,
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            itemsIndexed(results, key = { _, ch -> ch.id }) { _, ch ->
+                ChannelCard(
+                    ch,
+                    onClick = { actions.play(ch, results, "Tìm “${q.trim()}”") },
+                    onLongClick = { actions.toggleFav(ch) },
+                )
+            }
+        }
+    }
+}
+
+// ===================================================================== Cài đặt
+@Composable
+fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    var rev by remember { mutableStateOf(0) }
+    var editing by remember { mutableStateOf(false) }
+    var base by remember { mutableStateOf(Store.dataBase) }
+    val qualities = listOf(0 to "Tự động", 1080 to "Tối đa 1080p", 720 to "Tối đa 720p", 480 to "Tối đa 480p")
+
+    @Composable
+    fun row(title: String, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+        TvFocusable(
+            onClick = onClick,
+            modifier = modifier
+                .widthIn(max = 820.dp)
+                .fillMaxWidth()
+                .height(68.dp),
+            shape = RoundedCornerShape(14.dp),
+            focusedScale = 1.02f,
+            container = Tv.Surface,
+            focusedContainer = Tv.SurfaceHigh,
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Tv.Text, modifier = Modifier.weight(1f))
+                Text(value, style = MaterialTheme.typography.titleMedium, color = Tv.Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Cài đặt", "Bấm OK để đổi")
+        LazyColumn(
+            contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, bottom = 60.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "q$rev") {
+                row("Chất lượng video", qualities.find { it.first == Store.maxHeight }?.second ?: "Tự động", Modifier.focusRequester(firstFocus)) {
+                    val i = qualities.indexOfFirst { it.first == Store.maxHeight }
+                    Store.maxHeight = qualities[(i + 1) % qualities.size].first
+                    rev++
+                }
+            }
+            item(key = "a$rev") {
+                row("Tự chuyển nguồn khi lỗi", if (Store.autoNext) "Bật" else "Tắt") {
+                    Store.autoNext = !Store.autoNext
+                    rev++
+                }
+            }
+            item(key = "n$rev") {
+                row("Hiện kênh 18+", if (Store.showNsfw) "Bật" else "Tắt") {
+                    Store.showNsfw = !Store.showNsfw
+                    data.bump()
+                    rev++
+                }
+            }
+            item(key = "b") {
+                if (editing) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = base,
+                            onValueChange = { base = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleMedium,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Tv.Primary,
+                                focusedTextColor = Tv.Text,
+                                unfocusedTextColor = Tv.Text,
+                            ),
+                            modifier = Modifier.width(560.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        TvChip("Lưu", true, {
+                            if (base.trim().startsWith("http")) {
+                                Store.dataBase = base.trim()
+                                editing = false
+                                actions.reload()
+                            }
+                        })
+                        Spacer(Modifier.width(8.dp))
+                        TvChip("Mặc định", false, {
+                            Store.dataBase = Store.DEFAULT_BASE
+                            base = Store.DEFAULT_BASE
+                            editing = false
+                            actions.reload()
+                        })
+                    }
+                } else {
+                    row("Địa chỉ dữ liệu kênh", Store.dataBase) { editing = true }
+                }
+            }
+            item(key = "r") { row("Làm mới danh sách kênh", "Tải lại") { actions.reload() } }
+            item(key = "v") { row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})") {} }
+        }
+    }
+}
+
+/** Màn hình chờ khi chưa có dữ liệu. */
+@Composable
+fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Tv.Primary)
+    }
+}

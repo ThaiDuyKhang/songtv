@@ -159,11 +159,18 @@ function buildMpd(play, urlFor) {
 // ---------------------------------------------------------------------------
 const PASS_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']
 
+// Giữ kết nối tới CDN: một video tải thành rất nhiều đoạn nhỏ, mở kết nối mới mỗi đoạn rất chậm
+const AGENTS = {
+  'https:': new https.Agent({ keepAlive: true, maxSockets: 24 }),
+  'http:': new http.Agent({ keepAlive: true, maxSockets: 24 }),
+}
+let warnedNoRange = false
+
 /**
  * Chuyển tiếp 1 file video/ảnh của CDN Bilibili về trình duyệt, giữ nguyên Range.
  * Tốn băng thông VPS — chỉ dùng khi phát trực tiếp từ CDN không được.
  */
-function pipeStream(req, res, target, referer, setCors, hops = 0) {
+function pipeStream(req, res, target, referer, setCors, hops = 0, rangeArg) {
   let u
   try {
     u = new URL(target)
@@ -180,18 +187,30 @@ function pipeStream(req, res, target, referer, setCors, hops = 0) {
   }
   const lib = u.protocol === 'http:' ? http : https
   const headers = { 'User-Agent': UA, Referer: referer, Accept: '*/*', 'Accept-Encoding': 'identity' }
-  if (req.headers.range) headers.Range = req.headers.range
+  // Đoạn cần tải: ưu tiên ?r=0-1023 trong đường dẫn (web gửi kiểu này để nginx/aaPanel không nuốt mất
+  // header Range khi bật cache), không có thì lấy header Range như thường.
+  let range = rangeArg
+  if (range === undefined) {
+    const r = new URL(req.url, 'http://x').searchParams.get('r') || ''
+    range = /^\d+-\d*$/.test(r) ? `bytes=${r}` : req.headers.range || ''
+  }
+  if (range) headers.Range = range
+  else if (!warnedNoRange && /\.m4s/i.test(u.pathname)) {
+    warnedNoRange = true
+    console.warn('[bilibili-bridge] yêu cầu video không có Range — nếu đặt sau nginx, hãy TẮT cache của reverse proxy')
+  }
   if (req.headers['if-range']) headers['If-Range'] = req.headers['if-range']
 
-  const up = lib.request(u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, timeout: 20000 }, (ur) => {
+  const up = lib.request(u, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', headers, timeout: 20000, agent: AGENTS[u.protocol] }, (ur) => {
     const status = ur.statusCode || 502
     if (status >= 300 && status < 400 && ur.headers.location && hops < 3) {
       ur.resume()
-      pipeStream(req, res, new URL(ur.headers.location, u).toString(), referer, setCors, hops + 1)
+      pipeStream(req, res, new URL(ur.headers.location, u).toString(), referer, setCors, hops + 1, range)
       return
     }
     setCors(res)
-    const out = { 'Cache-Control': 'private, max-age=3600' }
+    // X-Accel-Buffering: no → nginx chuyển thẳng, không đệm cả file (kể cả khi chưa cấu hình proxy_buffering off)
+    const out = { 'Cache-Control': 'private, max-age=3600', 'X-Accel-Buffering': 'no' }
     for (const h of PASS_HEADERS) if (ur.headers[h]) out[h] = ur.headers[h]
     res.writeHead(status, out)
     ur.pipe(res)
@@ -208,4 +227,4 @@ function pipeStream(req, res, target, referer, setCors, hops = 0) {
   up.end()
 }
 
-module.exports = { CDN_HOSTS, b64, unb64, probe, fillRanges, buildMpd, pipeStream, parseBoxes }
+module.exports = { AGENTS, CDN_HOSTS, b64, unb64, probe, fillRanges, buildMpd, pipeStream, parseBoxes }

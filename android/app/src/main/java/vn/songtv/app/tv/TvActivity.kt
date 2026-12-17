@@ -1,0 +1,205 @@
+package vn.songtv.app.tv
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import vn.songtv.app.CatalogIndex
+import vn.songtv.app.Catalog
+import vn.songtv.app.Channel
+import vn.songtv.app.Labels
+import vn.songtv.app.PlayQueue
+import vn.songtv.app.PlayerActivity
+import vn.songtv.app.R
+import vn.songtv.app.Store
+
+/** Dữ liệu dùng chung cho các màn hình TV. [version] tăng mỗi khi dữ liệu đổi → các màn hình tính lại. */
+class TvData {
+    var index by mutableStateOf<CatalogIndex?>(null)
+    var all by mutableStateOf<List<Channel>>(emptyList())
+    var vn by mutableStateOf<List<Channel>>(emptyList())
+    var featured by mutableStateOf<List<Channel>>(emptyList())
+    var loading by mutableStateOf(true)
+    var error by mutableStateOf<String?>(null)
+    var version by mutableIntStateOf(0)
+
+    fun bump() {
+        version++
+    }
+
+    fun visible(list: List<Channel>) = if (Store.showNsfw) list else list.filterNot { it.nsfw }
+
+    /** Các hàng của Trang chủ: Việt Nam luôn đầu tiên. */
+    fun homeRows(): List<Pair<String, List<Channel>>> {
+        val rows = ArrayList<Pair<String, List<Channel>>>()
+        fun add(title: String, list: List<Channel>) {
+            val v = visible(list)
+            if (v.isNotEmpty()) rows.add(title to v.take(40))
+        }
+        add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
+        add("Xem tiếp", Store.recent)
+        add("Yêu thích", Store.favorites)
+        add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
+        val byCat = { id: String -> all.filter { id in it.groups }.sortedWith(compareByDescending<Channel> { it.country == "VN" }.thenByDescending { it.streams.size }) }
+        for (id in listOf("news", "sports", "movies", "kids", "music", "entertainment", "documentary", "animation")) {
+            add(Labels.category(id), byCat(id))
+        }
+        return rows
+    }
+}
+
+private object Keys {
+    const val SEARCH = "search"
+    const val HOME = "home"
+    const val VN = "vn"
+    const val NEWS = "news"
+    const val SPORTS = "sports"
+    const val MOVIES = "movies"
+    const val KIDS = "kids"
+    const val MUSIC = "music"
+    const val COUNTRIES = "countries"
+    const val LIBRARY = "library"
+    const val SETTINGS = "settings"
+}
+
+private val NAV = listOf(
+    NavItem(Keys.SEARCH, "Tìm kiếm", R.drawable.ic_search),
+    NavItem(Keys.HOME, "Trang chủ", R.drawable.ic_home),
+    NavItem(Keys.VN, "Việt Nam", R.drawable.ic_star),
+    NavItem(Keys.NEWS, "Tin tức", R.drawable.ic_news),
+    NavItem(Keys.SPORTS, "Thể thao", R.drawable.ic_sports),
+    NavItem(Keys.MOVIES, "Phim", R.drawable.ic_movie),
+    NavItem(Keys.KIDS, "Thiếu nhi", R.drawable.ic_kids),
+    NavItem(Keys.MUSIC, "Âm nhạc", R.drawable.ic_music),
+    NavItem(Keys.COUNTRIES, "Quốc gia", R.drawable.ic_globe),
+    NavItem(Keys.LIBRARY, "Của tôi", R.drawable.ic_heart_outline),
+    NavItem(Keys.SETTINGS, "Cài đặt", R.drawable.ic_settings),
+)
+
+/** Giao diện TV (Android TV / TV box): điều khiển hoàn toàn bằng remote. */
+class TvActivity : ComponentActivity() {
+    private val data = TvData()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Store.init(this)
+        load(false)
+        setContent { SongTvTheme { TvApp(data, ::load) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        data.bump() // quay về từ trình phát: cập nhật "Xem tiếp", yêu thích
+    }
+
+    private fun load(force: Boolean) {
+        data.loading = true
+        data.error = null
+        lifecycleScope.launch {
+            if (force) Catalog.clear(this@TvActivity)
+            val idx = runCatching { Catalog.index(this@TvActivity, force) }.getOrNull()
+            if (idx == null) {
+                data.loading = false
+                data.error = "Không tải được danh sách kênh. Kiểm tra mạng, hoặc đổi địa chỉ dữ liệu trong Cài đặt."
+                data.bump()
+                return@launch
+            }
+            data.index = idx
+            data.vn = runCatching { Catalog.country(this@TvActivity, "VN") }.getOrDefault(emptyList())
+            data.featured = runCatching { Catalog.featured(this@TvActivity) }.getOrDefault(emptyList())
+            data.bump()
+            data.all = runCatching { Catalog.all(this@TvActivity) }.getOrDefault(emptyList())
+            data.loading = false
+            data.bump()
+        }
+    }
+}
+
+@Composable
+fun TvApp(data: TvData, reload: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var screen by remember { mutableStateOf(Keys.HOME) }
+    var country by remember { mutableStateOf<String?>(null) }
+    val requesters = remember { NAV.associate { it.key to FocusRequester() } }
+    val contentFocus = remember { FocusRequester() }
+
+    val actions = remember {
+        TvActions(
+            play = { ch, list, title ->
+                PlayQueue.set(list, ch, title)
+                PlayerActivity.start(context)
+            },
+            toggleFav = { ch ->
+                val on = Store.toggleFav(ch)
+                Toast.makeText(context, if (on) "Đã thêm vào yêu thích: ${ch.name}" else "Đã bỏ yêu thích: ${ch.name}", Toast.LENGTH_SHORT).show()
+                data.bump()
+            },
+            openCountry = { code ->
+                country = code
+                screen = "country"
+            },
+            reload = { reload(true) },
+        )
+    }
+
+    // Back: từ màn hình con về Trang chủ; ở Trang chủ thì thoát app như thường
+    BackHandler(enabled = screen != Keys.HOME) {
+        screen = if (screen == "country") Keys.COUNTRIES else Keys.HOME
+        scope.launch { requesters[screen]?.requestWithRetry() }
+    }
+
+    // Đổi màn hình → đưa remote vào phần tử đầu tiên của nội dung
+    LaunchedEffect(screen, country) {
+        delay(80)
+        contentFocus.requestWithRetry()
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Tv.Background),
+    ) {
+        key(screen, country) {
+            when (screen) {
+                Keys.HOME -> HomeScreen(data, actions, contentFocus)
+                Keys.SEARCH -> SearchScreen(data, actions, contentFocus)
+                Keys.VN -> GridScreen("Kênh Việt Nam", data, actions, contentFocus, country = "VN", source = data.vn.ifEmpty { data.all })
+                Keys.NEWS -> GridScreen("Tin tức", data, actions, contentFocus, category = "news")
+                Keys.SPORTS -> GridScreen("Thể thao", data, actions, contentFocus, category = "sports")
+                Keys.MOVIES -> GridScreen("Phim", data, actions, contentFocus, category = "movies")
+                Keys.KIDS -> GridScreen("Thiếu nhi", data, actions, contentFocus, category = "kids")
+                Keys.MUSIC -> GridScreen("Âm nhạc", data, actions, contentFocus, category = "music")
+                Keys.COUNTRIES -> CountriesScreen(data, actions, contentFocus)
+                "country" -> GridScreen(Labels.country(country ?: ""), data, actions, contentFocus, country = country)
+                Keys.LIBRARY -> LibraryScreen(data, actions, contentFocus)
+                Keys.SETTINGS -> SettingsScreen(data, actions, contentFocus)
+            }
+        }
+        SideRail(
+            items = NAV,
+            selected = if (screen == "country") Keys.COUNTRIES else screen,
+            requesters = requesters,
+            onSelect = { screen = it.key },
+        )
+    }
+}

@@ -72,12 +72,6 @@ export function ChannelLogo({ ch, size = 'card' }: { ch: Channel; size?: 'card' 
         </div>
       )}
 
-      {/* cờ quốc gia ở góc — luôn hiển thị để biết kênh thuộc nước nào */}
-      {ch.c && ch.c !== 'CUS' && (
-        <span className="absolute left-1.5 top-1.5 overflow-hidden rounded-[3px] shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
-          <Flag code={ch.c} className={size === 'big' ? 'h-[13px] w-[19px]' : 'h-[10px] w-[15px]'} />
-        </span>
-      )}
     </div>
   )
 }

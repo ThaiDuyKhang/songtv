@@ -53,6 +53,9 @@ class SettingsTab(private val act: MainActivity, root: View) {
         }
 
         section("Ứng dụng")
+        row("Mở giao diện TV", "Giao diện điều khiển bằng remote, dùng cho TV / máy chiếu") {
+            act.startActivity(Intent(act, vn.songtv.app.tv.TvActivity::class.java))
+        }
         row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})", null)
         row("Tải bản mới", "Mở trang Releases trên GitHub") {
             runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Store.RELEASES_URL))) }

@@ -1,5 +1,5 @@
 import { Play, UserRound } from 'lucide-react'
-import type { BiliCard, BiliChannel } from '../lib/biliVideo'
+import { timeAgo, type BiliCard, type BiliChannel } from '../lib/biliVideo'
 
 export function BiliVideoCard({ item, onOpen, onAuthor }: { item: BiliCard; onOpen: () => void; onAuthor?: () => void }) {
   return (
@@ -44,7 +44,11 @@ export function BiliVideoCard({ item, onOpen, onAuthor }: { item: BiliCard; onOp
         ) : (
           <span className="truncate">{item.badge}</span>
         )}
-        {item.views && <span className="ml-auto shrink-0">{item.views}</span>}
+        {item.ts ? (
+          <span className="ml-auto shrink-0 text-gold-400/90">{timeAgo(item.ts)}</span>
+        ) : (
+          item.views && <span className="ml-auto shrink-0">{item.views}</span>
+        )}
       </div>
     </div>
   )

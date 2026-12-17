@@ -292,7 +292,7 @@ class PlayerActivity : AppCompatActivity() {
 
         titleView.text = channel.name
         val meta = listOfNotNull(
-            if (channel.custom) null else "${Labels.flag(channel.country)} ${Labels.country(channel.country)}",
+            if (channel.custom) null else Labels.country(channel.country),
             channel.groups.firstOrNull()?.let { if (channel.custom) it else Labels.category(it) },
             "${channel.streams.size} nguồn",
         ).joinToString(" · ")
@@ -564,8 +564,8 @@ class PlayerActivity : AppCompatActivity() {
         val labels = streams.mapIndexed { i, s ->
             val host = runCatching { Uri.parse(s.url).host }.getOrNull() ?: ""
             val mark = when {
-                i == streamIdx && errorBox.visibility != View.VISIBLE -> "▶ "
-                i in failed -> "✕ "
+                i == streamIdx && errorBox.visibility != View.VISIBLE -> "Đang phát · "
+                i in failed -> "Lỗi · "
                 else -> ""
             }
             val type = when {

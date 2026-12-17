@@ -18,16 +18,7 @@ object Labels {
         "xxx" to "18+",
     )
 
-    private val categoryIcons = mapOf(
-        "news" to "📰", "sports" to "⚽", "movies" to "🎬", "series" to "📺", "kids" to "🧸",
-        "music" to "🎵", "entertainment" to "🎭", "documentary" to "🌍", "education" to "🎓",
-        "comedy" to "😄", "animation" to "🐭", "cooking" to "🍜", "travel" to "✈️",
-        "religious" to "🙏", "business" to "💼", "lifestyle" to "🌿", "culture" to "🏛️",
-        "general" to "📡", "auto" to "🚗", "science" to "🔬", "weather" to "⛅", "shop" to "🛍️",
-    )
-
     fun category(id: String): String = categories[id] ?: id.replaceFirstChar { it.uppercase() }
-    fun categoryIcon(id: String): String = categoryIcons[id] ?: "•"
 
     private val vi = Locale("vi")
 
@@ -37,12 +28,6 @@ object Labels {
         val iso = if (code == "UK") "GB" else code
         val name = runCatching { Locale("", iso).getDisplayCountry(vi) }.getOrNull()
         return if (name.isNullOrBlank() || name == iso) fallback else name
-    }
-
-    fun flag(code: String): String {
-        val iso = (if (code == "UK") "GB" else code).uppercase()
-        if (iso.length != 2 || !iso.all { it in 'A'..'Z' }) return "🌐"
-        return String(Character.toChars(0x1F1E6 + (iso[0] - 'A'))) + String(Character.toChars(0x1F1E6 + (iso[1] - 'A')))
     }
 
     /** Bỏ dấu + chữ thường để tìm "thoi su" ra "Thời sự". */

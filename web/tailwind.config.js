@@ -31,9 +31,10 @@ export default {
         },
       },
       fontFamily: {
-        title: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'],
-        body: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'],
-        mono: ['"Space Grotesk"', 'ui-monospace', 'monospace'],
+        // Inter: dễ đọc, đủ dấu tiếng Việt; Roboto là dự phòng trên Android
+        title: ['Inter', 'Roboto', 'system-ui', 'sans-serif'],
+        body: ['Inter', 'Roboto', 'system-ui', 'sans-serif'],
+        mono: ['Inter', 'Roboto', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
         glow: '0 0 40px rgba(242, 185, 80, 0.18)',

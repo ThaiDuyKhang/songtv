@@ -1,25 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bookmark, Clock, Compass, FolderHeart, Loader2, LogIn, Search, Users, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Compass, Loader2, LogIn, RefreshCw, Search, Sparkles, Users, X } from 'lucide-react'
 import {
   BiliError,
-  SITE_NAME,
   biliApi,
   cardTarget,
   looksLikeLink,
   parseBiliLink,
   type BiliCard,
   type BiliChannel,
-  type BiliSite,
   type BiliTarget,
   type BiliUser,
+  type HomeRow,
   type Page,
 } from '../lib/biliVideo'
 import { BiliChannelChip, BiliVideoCard } from '../components/BiliCards'
 
-type Section = 'explore' | 'following' | 'favs' | 'later'
+type Section = 'explore' | 'following'
 type Loader<T> = (pn: number, cursor?: string) => Promise<Page<T>>
 
 const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'
+
+function ErrorBox({ error, onLogin }: { error: BiliError; onLogin: () => void }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-300">
+      <span>{error.message}</span>
+      {error.needLogin && (
+        <button
+          onClick={onLogin}
+          className="flex items-center gap-1.5 rounded-full bg-gold-500 px-3 py-1 text-[12.5px] font-semibold text-ink-950"
+        >
+          <LogIn size={13} /> Đăng nhập
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** Danh sách có "Tải thêm". Mỗi lần đổi nguồn thì đổi `key` để làm mới hoàn toàn. */
 function Feed<T extends BiliCard | BiliChannel>({
@@ -80,19 +95,7 @@ function Feed<T extends BiliCard | BiliChannel>({
   return (
     <div>
       {first && header?.(first)}
-      {error && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-300">
-          <span>{error.message}</span>
-          {error.needLogin && (
-            <button
-              onClick={onLogin}
-              className="flex items-center gap-1.5 rounded-full bg-gold-500 px-3 py-1 text-[12.5px] font-semibold text-ink-950"
-            >
-              <LogIn size={13} /> Đăng nhập
-            </button>
-          )}
-        </div>
-      )}
+      {error && <ErrorBox error={error} onLogin={onLogin} />}
       {items.length > 0 && render(items)}
       {!loading && !error && !items.length && <p className="py-10 text-center text-sm text-chalk-400">{empty}</p>}
       {loading && (
@@ -111,61 +114,218 @@ function Feed<T extends BiliCard | BiliChannel>({
   )
 }
 
-/** Thư mục yêu thích (bilibili.com). */
-function Favorites({ onLogin, videos }: { onLogin: () => void; videos: (items: BiliCard[]) => React.ReactNode }) {
-  const [folders, setFolders] = useState<{ id: string; title: string; count: number }[] | null>(null)
-  const [active, setActive] = useState('')
-  const [error, setError] = useState<BiliError | null>(null)
-
-  useEffect(() => {
-    biliApi
-      .favs()
-      .then((r) => {
-        setFolders(r.items)
-        setActive(r.items[0]?.id || '')
-      })
-      .catch((e) => setError(e instanceof BiliError ? e : new BiliError(String(e))))
-  }, [])
-
-  if (error)
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-red-500/10 px-3 py-2.5 text-sm text-red-300">
-        {error.message}
-        {error.needLogin && (
-          <button onClick={onLogin} className="rounded-full bg-gold-500 px-3 py-1 text-[12.5px] font-semibold text-ink-950">
-            Đăng nhập
+/** Một hàng cuộn ngang như trang chủ Bilibili. */
+function RowStrip({
+  title,
+  items,
+  onOpen,
+  onAuthor,
+  onMore,
+  icon,
+}: {
+  title: string
+  items: BiliCard[]
+  onOpen: (c: BiliCard) => void
+  onAuthor: (c: BiliCard) => void
+  onMore?: () => void
+  icon?: React.ReactNode
+}) {
+  return (
+    <section className="mb-7">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-title text-[16px] font-bold text-chalk-100">
+          {icon}
+          {title}
+        </h2>
+        {onMore && (
+          <button onClick={onMore} className="flex items-center gap-0.5 text-[12.5px] font-semibold text-gold-400 hover:text-gold-300">
+            Xem thêm <ChevronRight size={14} />
           </button>
         )}
       </div>
-    )
-  if (!folders)
-    return (
-      <div className="flex justify-center py-8 text-chalk-400">
-        <Loader2 className="animate-spin" size={18} />
-      </div>
-    )
-  if (!folders.length) return <p className="py-10 text-center text-sm text-chalk-400">Chưa có thư mục yêu thích nào.</p>
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {folders.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setActive(f.id)}
-            className={`rounded-full px-3 py-1.5 text-[12.5px] transition ${
-              active === f.id ? 'bg-gold-500 text-ink-950' : 'bg-white/[0.06] text-chalk-300 hover:bg-white/[0.12]'
-            }`}
-          >
-            {f.title} <span className="opacity-70">· {f.count}</span>
-          </button>
+      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">
+        {items.map((it) => (
+          <div key={`${it.kind}:${it.id}`} className="w-[170px] shrink-0 snap-start sm:w-[200px]">
+            <BiliVideoCard item={it} onOpen={() => onOpen(it)} onAuthor={it.authorId ? () => onAuthor(it) : undefined} />
+          </div>
         ))}
       </div>
-      {active && (
+    </section>
+  )
+}
+
+/** Trang chủ: video mới từ kênh theo dõi (khi đã đăng nhập) + các hàng đề xuất. */
+function Explore({
+  user,
+  onOpen,
+  onAuthor,
+  onMore,
+  onFollowing,
+  onLogin,
+}: {
+  user: BiliUser | null | undefined
+  onOpen: (c: BiliCard) => void
+  onAuthor: (c: BiliCard) => void
+  onMore: (row: { key: string; title: string }) => void
+  onFollowing: () => void
+  onLogin: () => void
+}) {
+  const [rows, setRows] = useState<HomeRow[] | null>(null)
+  const [errors, setErrors] = useState<string[]>([])
+  const [error, setError] = useState<BiliError | null>(null)
+  const [feed, setFeed] = useState<BiliCard[]>([])
+
+  useEffect(() => {
+    let alive = true
+    biliApi
+      .home()
+      .then((r) => {
+        if (!alive) return
+        setRows(r.rows)
+        setErrors(r.errors || [])
+      })
+      .catch((e) => alive && setError(e instanceof BiliError ? e : new BiliError(String(e))))
+    if (user) {
+      biliApi
+        .feed(1)
+        .then((r) => alive && setFeed(r.items.slice(0, 16)))
+        .catch(() => undefined)
+    }
+    return () => {
+      alive = false
+    }
+  }, [user])
+
+  return (
+    <div>
+      {error && <ErrorBox error={error} onLogin={onLogin} />}
+      {user && feed.length > 0 && (
+        <RowStrip
+          title="Mới từ kênh bạn theo dõi"
+          icon={<Users size={16} className="text-gold-500" />}
+          items={feed}
+          onOpen={onOpen}
+          onAuthor={onAuthor}
+          onMore={onFollowing}
+        />
+      )}
+      {!user && user !== undefined && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-ink-900 px-4 py-3 text-sm text-chalk-300">
+          Đăng nhập để thấy video mới từ các kênh bạn theo dõi và xem chất lượng cao hơn.
+          <button onClick={onLogin} className="flex items-center gap-1.5 rounded-full bg-gold-500 px-3 py-1.5 text-[12.5px] font-semibold text-ink-950">
+            <LogIn size={13} /> Đăng nhập
+          </button>
+        </div>
+      )}
+      {rows === null && !error && (
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-chalk-400">
+          <Loader2 size={16} className="animate-spin" /> Đang tải trang chủ…
+        </div>
+      )}
+      {rows?.map((r) => (
+        <RowStrip
+          key={r.key}
+          title={r.title}
+          icon={r.key === 'recommend' ? <Sparkles size={16} className="text-gold-500" /> : undefined}
+          items={r.items}
+          onOpen={onOpen}
+          onAuthor={onAuthor}
+          onMore={() => onMore(r)}
+        />
+      ))}
+      {rows && !rows.length && (
+        <p className="py-10 text-center text-sm text-chalk-400">Chưa lấy được video — thử tìm kiếm hoặc dán link.</p>
+      )}
+      {errors.length > 0 && (
+        <details className="mt-2 text-[11.5px] text-chalk-500">
+          <summary className="cursor-pointer">Một số mục không tải được ({errors.length})</summary>
+          <ul className="mt-1 list-disc pl-5">
+            {errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** Theo dõi: bảng tin video mới nhất từ mọi kênh, lọc theo từng kênh, danh sách kênh. */
+function Following({
+  onLogin,
+  videos,
+  channels,
+}: {
+  onLogin: () => void
+  videos: (items: BiliCard[]) => React.ReactNode
+  channels: (items: BiliChannel[]) => React.ReactNode
+}) {
+  const [filter, setFilter] = useState<'all' | 'list' | BiliChannel>('all')
+  const [chans, setChans] = useState<BiliChannel[]>([])
+  const [rev, setRev] = useState(0)
+
+  const chip = (active: boolean) =>
+    `flex shrink-0 items-center gap-2 rounded-full py-1.5 pr-3.5 text-[12.5px] transition ${
+      active ? 'bg-gold-500 text-ink-950 font-semibold' : 'bg-white/[0.06] text-chalk-300 hover:bg-white/[0.12]'
+    }`
+
+  return (
+    <div>
+      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
+        <button onClick={() => setFilter('all')} className={`${chip(filter === 'all')} pl-3.5`}>
+          Mới nhất
+        </button>
+        {chans.map((c) => (
+          <button key={c.id} onClick={() => setFilter(c)} className={`${chip(typeof filter === 'object' && filter.id === c.id)} pl-1`}>
+            {c.face ? (
+              <img src={c.face} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />
+            ) : (
+              <span className="h-6 w-6 rounded-full bg-white/10" />
+            )}
+            <span className="max-w-[140px] truncate">{c.name}</span>
+          </button>
+        ))}
+        <button onClick={() => setFilter('list')} className={`${chip(filter === 'list')} pl-3.5`}>
+          <Users size={13} /> Tất cả kênh{chans.length ? ` · ${chans.length}` : ''}
+        </button>
+      </div>
+
+      {filter === 'all' && (
         <Feed<BiliCard>
-          key={active}
-          load={(pn) => biliApi.fav(active, pn)}
+          key={`feed:${rev}`}
+          load={async (pn) => {
+            const r = await biliApi.feed(pn, rev > 0 && pn === 1)
+            if (r.channels) setChans(r.channels)
+            return r
+          }}
           render={videos}
-          empty="Thư mục trống."
+          empty="Các kênh bạn theo dõi chưa có video mới."
+          onLogin={onLogin}
+          header={(first) => (
+            <div className="mb-3 flex items-center justify-between text-[12px] text-chalk-400">
+              <span>Video mới nhất từ {first.channels?.length ?? chans.length} kênh, xếp mới → cũ</span>
+              <button onClick={() => setRev((n) => n + 1)} className="flex items-center gap-1 hover:text-chalk-200">
+                <RefreshCw size={12} /> Làm mới
+              </button>
+            </div>
+          )}
+        />
+      )}
+      {filter === 'list' && (
+        <Feed<BiliChannel>
+          key="list"
+          load={(_pn, cursor) => biliApi.following('tv', cursor)}
+          render={channels}
+          empty="Bạn chưa theo dõi kênh nào."
+          onLogin={onLogin}
+        />
+      )}
+      {typeof filter === 'object' && (
+        <Feed<BiliCard>
+          key={`ch:${filter.id}`}
+          load={(pn) => biliApi.channel('tv', filter.id, pn)}
+          render={videos}
+          empty="Kênh này chưa có video công khai."
           onLogin={onLogin}
         />
       )}
@@ -173,24 +333,20 @@ function Favorites({ onLogin, videos }: { onLogin: () => void; videos: (items: B
   )
 }
 
-/** Duyệt video của bilibili.tv / bilibili.com: tìm kiếm, khám phá, kênh theo dõi, yêu thích. */
+/** Duyệt video bilibili.tv: trang chủ, theo dõi, tìm kiếm, trang kênh. */
 export function BiliVideos({
-  site,
   user,
   channelReq,
   onChannelConsumed,
   onOpen,
   onLogin,
-  onLive,
 }: {
-  site: BiliSite
   user: BiliUser | null | undefined
   /** Yêu cầu mở 1 kênh từ trình phát (n đổi mỗi lần bấm). */
   channelReq?: { id: string; name: string; n: number } | null
   onChannelConsumed?: () => void
   onOpen: (t: BiliTarget) => void
   onLogin: () => void
-  onLive: (roomId: number) => void
 }) {
   const [section, setSection] = useState<Section>('explore')
   const [box, setBox] = useState('')
@@ -198,9 +354,9 @@ export function BiliVideos({
   const [channel, setChannel] = useState<{ id: string; name: string } | null>(() =>
     channelReq ? { id: channelReq.id, name: channelReq.name } : null,
   )
+  const [moreRow, setMoreRow] = useState<{ key: string; title: string } | null>(null)
   const [seenReq, setSeenReq] = useState(channelReq?.n ?? 0)
   if (channelReq && channelReq.n !== seenReq) {
-    // có yêu cầu mới (bấm tên kênh trong trình phát) → mở kênh đó
     setSeenReq(channelReq.n)
     setChannel({ id: channelReq.id, name: channelReq.name })
   }
@@ -214,6 +370,8 @@ export function BiliVideos({
     setChannel({ id, name })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+  const openCard = (c: BiliCard) => onOpen(cardTarget(c))
+  const openAuthor = (c: BiliCard) => openChannel(c.authorId, c.author)
 
   const videos = (items: BiliCard[]) => (
     <div className={GRID}>
@@ -221,8 +379,8 @@ export function BiliVideos({
         <BiliVideoCard
           key={`${it.kind}:${it.id}`}
           item={it}
-          onOpen={() => onOpen(cardTarget(it))}
-          onAuthor={it.authorId ? () => openChannel(it.authorId, it.author) : undefined}
+          onOpen={() => openCard(it)}
+          onAuthor={it.authorId ? () => openAuthor(it) : undefined}
         />
       ))}
     </div>
@@ -245,7 +403,7 @@ export function BiliVideos({
     }
     if (!looksLikeLink(text)) {
       setChannel(null)
-      setSection('explore')
+      setMoreRow(null)
       setQuery(text)
       return
     }
@@ -262,21 +420,21 @@ export function BiliVideos({
         setBusy(false)
       }
     }
-    if (parsed && 'target' in parsed) onOpen(parsed.target)
-    else if (parsed && 'live' in parsed) onLive(parsed.live)
-    else setMsg('Chưa nhận ra link này. Dán link video bilibili.tv/…/video/…, bilibili.com/video/BV…, hoặc gõ từ khoá để tìm.')
+    if (parsed && 'target' in parsed && parsed.target.site === 'tv') onOpen(parsed.target)
+    else setMsg('Chưa nhận ra link này. Dán link video dạng bilibili.tv/vi/video/… hoặc bilibili.tv/vi/play/…, hoặc gõ từ khoá để tìm.')
   }
 
-  const tabs: { id: Section; label: string; icon: typeof Compass }[] = [
-    { id: 'explore', label: 'Khám phá', icon: Compass },
-    { id: 'following', label: 'Kênh đang theo dõi', icon: Users },
-    ...(site === 'cn'
-      ? [
-          { id: 'favs' as const, label: 'Yêu thích', icon: FolderHeart },
-          { id: 'later' as const, label: 'Xem sau', icon: Clock },
-        ]
-      : []),
-  ]
+  const back = (
+    <button
+      onClick={() => {
+        setChannel(null)
+        setMoreRow(null)
+      }}
+      className="mb-4 flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1.5 text-sm text-chalk-200 hover:bg-white/[0.12]"
+    >
+      <ArrowLeft size={15} /> Quay lại
+    </button>
+  )
 
   const userKey = user?.id || 'guest'
 
@@ -292,7 +450,7 @@ export function BiliVideos({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void submit()
             }}
-            placeholder={`Tìm video trên ${SITE_NAME[site]} hoặc dán link bất kỳ…`}
+            placeholder="Tìm video trên bilibili.tv hoặc dán link…"
             className="min-w-0 flex-1 bg-transparent text-sm text-chalk-100 outline-none placeholder:text-chalk-500"
           />
           {box && (
@@ -320,15 +478,10 @@ export function BiliVideos({
 
       {channel ? (
         <section>
-          <button
-            onClick={() => setChannel(null)}
-            className="mb-4 flex items-center gap-1.5 rounded-full bg-white/[0.07] px-3 py-1.5 text-sm text-chalk-200 hover:bg-white/[0.12]"
-          >
-            <ArrowLeft size={15} /> Quay lại
-          </button>
+          {back}
           <Feed<BiliCard>
-            key={`ch:${site}:${channel.id}:${userKey}`}
-            load={(pn) => biliApi.channel(site, channel.id, pn)}
+            key={`ch:${channel.id}:${userKey}`}
+            load={(pn) => biliApi.channel('tv', channel.id, pn)}
             render={videos}
             empty="Kênh này chưa có video công khai."
             onLogin={onLogin}
@@ -347,19 +500,31 @@ export function BiliVideos({
             )}
           />
         </section>
+      ) : moreRow ? (
+        <section>
+          {back}
+          <h2 className="mb-4 font-title text-xl font-bold text-chalk-100">{moreRow.title}</h2>
+          <Feed<BiliCard>
+            key={`row:${moreRow.key}:${userKey}`}
+            load={(pn) => biliApi.row(moreRow.key, pn)}
+            render={videos}
+            empty="Không có video."
+            onLogin={onLogin}
+          />
+        </section>
       ) : query ? (
         <section>
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="truncate text-sm text-chalk-300">
-              Kết quả cho <b className="text-chalk-100">“{query}”</b> trên {SITE_NAME[site]}
+              Kết quả cho <b className="text-chalk-100">“{query}”</b>
             </h2>
             <button onClick={() => setQuery('')} className="shrink-0 text-[12.5px] text-gold-400 hover:underline">
               Xoá tìm kiếm
             </button>
           </div>
           <Feed<BiliCard>
-            key={`q:${site}:${query}:${userKey}`}
-            load={(pn) => biliApi.search(site, query, pn)}
+            key={`q:${query}:${userKey}`}
+            load={(pn) => biliApi.search('tv', query, pn)}
             render={videos}
             empty="Không tìm thấy video nào."
             onLogin={onLogin}
@@ -375,27 +540,39 @@ export function BiliVideos({
         </section>
       ) : (
         <section>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {tabs.map((t) => (
+          <div className="mb-5 flex flex-wrap gap-2">
+            {(
+              [
+                ['explore', 'Trang chủ', Compass],
+                ['following', 'Kênh đang theo dõi', Users],
+              ] as const
+            ).map(([id, label, Icon]) => (
               <button
-                key={t.id}
-                onClick={() => setSection(t.id)}
+                key={id}
+                onClick={() => setSection(id)}
                 className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] transition ${
-                  section === t.id ? 'bg-white/10 text-gold-400' : 'bg-white/[0.04] text-chalk-300 hover:bg-white/[0.08]'
+                  section === id ? 'bg-white/10 text-gold-400' : 'bg-white/[0.04] text-chalk-300 hover:bg-white/[0.08]'
                 }`}
               >
-                <t.icon size={15} /> {t.label}
+                <Icon size={15} /> {label}
               </button>
             ))}
           </div>
 
-          {section !== 'explore' && !user ? (
+          {section === 'explore' ? (
+            <Explore
+              key={userKey}
+              user={user}
+              onOpen={openCard}
+              onAuthor={openAuthor}
+              onMore={setMoreRow}
+              onFollowing={() => setSection('following')}
+              onLogin={onLogin}
+            />
+          ) : !user ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/[0.07] bg-ink-900 px-6 py-10 text-center">
-              <Bookmark className="text-gold-500" />
-              <p className="max-w-sm text-sm text-chalk-300">
-                Đăng nhập tài khoản {SITE_NAME[site]} để xem kênh đang theo dõi
-                {site === 'cn' ? ', thư mục yêu thích và danh sách xem sau' : ''}.
-              </p>
+              <Users className="text-gold-500" />
+              <p className="max-w-sm text-sm text-chalk-300">Đăng nhập tài khoản bilibili.tv để xem video mới từ các kênh bạn theo dõi.</p>
               <button
                 onClick={onLogin}
                 className="flex items-center gap-1.5 rounded-full bg-gold-500 px-4 py-2 text-sm font-semibold text-ink-950"
@@ -403,26 +580,8 @@ export function BiliVideos({
                 <LogIn size={15} /> Đăng nhập
               </button>
             </div>
-          ) : section === 'explore' ? (
-            <Feed<BiliCard>
-              key={`home:${site}:${userKey}`}
-              load={(pn) => biliApi.home(site, pn)}
-              render={videos}
-              empty="Chưa lấy được video gợi ý — thử tìm kiếm hoặc dán link."
-              onLogin={onLogin}
-            />
-          ) : section === 'following' ? (
-            <Feed<BiliChannel>
-              key={`fl:${site}:${userKey}`}
-              load={(pn, cursor) => biliApi.following(site, site === 'cn' ? String(pn) : cursor)}
-              render={channels}
-              empty="Bạn chưa theo dõi kênh nào."
-              onLogin={onLogin}
-            />
-          ) : section === 'favs' ? (
-            <Favorites key={userKey} onLogin={onLogin} videos={videos} />
           ) : (
-            <Feed<BiliCard> key={`later:${userKey}`} load={() => biliApi.later()} render={videos} empty="Danh sách xem sau trống." onLogin={onLogin} />
+            <Following key={userKey} onLogin={onLogin} videos={videos} channels={channels} />
           )}
         </section>
       )}

@@ -12,9 +12,11 @@
 
     <TextView
         android:id="@+id/cFlag"
-        android:layout_width="36dp"
+        android:layout_width="40dp"
         android:layout_height="wrap_content"
-        android:textSize="20sp" />
+        android:textColor="@color/chalk_400"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/cName"

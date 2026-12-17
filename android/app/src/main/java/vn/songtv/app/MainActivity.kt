@@ -32,6 +32,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        // TV box / Android TV (không có màn hình cảm ứng) → giao diện TV điều khiển bằng remote
+        if (isTvDevice() && !intent.getBooleanExtra("phone_ui", false)) {
+            startActivity(android.content.Intent(this, vn.songtv.app.tv.TvActivity::class.java))
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
 
         subtitle = findViewById(R.id.subtitle)
@@ -172,6 +178,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun visible(list: List<Channel>) = if (Store.showNsfw) list else list.filterNot { it.nsfw }
+
+    private fun isTvDevice(): Boolean {
+        val ui = getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager
+        val pm = packageManager
+        return ui.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+            !pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+    }
 
     fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 

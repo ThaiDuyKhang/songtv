@@ -162,14 +162,8 @@ class BrowseTab(private val act: MainActivity, root: View) {
         else -> Labels.country(code, index?.countries?.find { it.code == code }?.name ?: code)
     }
 
-    private fun countryFlag(code: String): String = when (code) {
-        ALL -> "🌐"
-        MINE -> "★"
-        else -> index?.countries?.find { it.code == code }?.flag?.ifBlank { null } ?: Labels.flag(code)
-    }
-
     private fun updateCountryButton() {
-        btnCountry.text = "${countryFlag(country)}  ${countryName(country)}"
+        btnCountry.text = countryName(country)
     }
 
     private fun titleNow(): String = buildString {
@@ -216,7 +210,7 @@ class BrowseTab(private val act: MainActivity, root: View) {
         counts.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.key == category }.thenByDescending { it.value })
             .forEach { (id, n) ->
-                val label = if (country == MINE) id else "${Labels.categoryIcon(id)} ${Labels.category(id)}"
+                val label = if (country == MINE) id else Labels.category(id)
                 act.makeChip(chips, "$label · $n", id == category) { pickCategory(id) }.tag = id
             }
     }
@@ -265,10 +259,10 @@ class BrowseTab(private val act: MainActivity, root: View) {
         val view = LayoutInflater.from(act).inflate(R.layout.sheet_country, null)
         dialog.setContentView(view)
         val rows = buildList {
-            add(CountryRow(ALL, "🌐", "Tất cả quốc gia", idx.total))
-            if (Store.custom.isNotEmpty()) add(CountryRow(MINE, "★", "Danh sách của tôi", Store.custom.size))
+            add(CountryRow(ALL, "", "Tất cả quốc gia", idx.total))
+            if (Store.custom.isNotEmpty()) add(CountryRow(MINE, "", "Danh sách của tôi", Store.custom.size))
             idx.countries.sortedWith(compareByDescending<Country> { it.code == "VN" }.thenByDescending { it.count })
-                .forEach { add(CountryRow(it.code, it.flag.ifBlank { Labels.flag(it.code) }, Labels.country(it.code, it.name), it.count)) }
+                .forEach { add(CountryRow(it.code, it.code, Labels.country(it.code, it.name), it.count)) }
         }
         val ad = CountryAdapter(country) { r ->
             dialog.dismiss()

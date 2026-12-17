@@ -47,17 +47,17 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         container.removeAllViews()
         rows.clear()
 
+        // Kênh Việt Nam luôn ở đầu trang
+        val vn = rowSection("Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
         recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
         favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
-
         val featured = rowSection("Nổi bật — nhiều nguồn phát", null, null)
-        val vn = rowSection("${Labels.flag("VN")} Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
 
         // Thể loại
         header("Thể loại", null, null)
         val cats = chipGroup()
         idx.categories.filter { it.id != "xxx" || Store.showNsfw }.forEach { c ->
-            act.makeChip(cats, "${Labels.categoryIcon(c.id)} ${Labels.category(c.id)}", false) {
+            act.makeChip(cats, Labels.category(c.id), false) {
                 act.openBrowse(country = "ALL", category = c.id)
             }.isCheckable = false
         }
@@ -65,8 +65,8 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         // Quốc gia
         header("Quốc gia", "Tất cả ${idx.countries.size}") { act.openBrowse(country = "", category = "") }
         val countries = chipGroup()
-        idx.countries.sortedByDescending { it.count }.take(18).forEach { c ->
-            act.makeChip(countries, "${c.flag.ifBlank { Labels.flag(c.code) }} ${Labels.country(c.code, c.name)}", false) {
+        idx.countries.sortedWith(compareByDescending<Country> { it.code == "VN" }.thenByDescending { it.count }).take(18).forEach { c ->
+            act.makeChip(countries, Labels.country(c.code, c.name), false) {
                 act.openBrowse(country = c.code, category = "")
             }.isCheckable = false
         }
@@ -75,7 +75,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
 
         act.lifecycleScope.launch {
             val list = runCatching { Catalog.featured(act) }.getOrDefault(emptyList())
-            featured.adapter.submitList(act.visible(list).take(40))
+            featured.adapter.submitList(act.visible(list).sortedByDescending { it.country == "VN" }.take(40))
             featured.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         }
         act.lifecycleScope.launch {

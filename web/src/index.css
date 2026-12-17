@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -40,7 +40,7 @@
 html { scroll-behavior: smooth; }
 
 body {
-  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  font-family: 'Inter', Roboto, system-ui, sans-serif;
   background: #05070e;
   color: #eef2fb;
   overflow-x: hidden;
@@ -51,7 +51,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3, h4, h5 { font-family: 'Be Vietnam Pro', system-ui, sans-serif; letter-spacing: -0.02em; }
+h1, h2, h3, h4, h5 { font-family: 'Inter', Roboto, system-ui, sans-serif; letter-spacing: -0.02em; }
 
 ::selection { background: rgba(242, 185, 80, 0.35); color: #fff; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }

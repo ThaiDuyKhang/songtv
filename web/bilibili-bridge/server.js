@@ -184,6 +184,62 @@ async function resolveShort(raw) {
   return { url: cur.toString() }
 }
 
+async function diagnose(mod, ctx) {
+  const out = { now: new Date().toISOString(), loggedIn: !!session.get(ctx.sid, mod.SITE), node: process.version }
+  const t = () => Date.now()
+  let t0 = t()
+  try {
+    const me = await mod.handlers.me(ctx)
+    out.account = me.login ? me.user?.name : 'chưa đăng nhập'
+  } catch (e) {
+    out.account = `lỗi: ${e.message}`
+  }
+  if (mod.api) {
+    try {
+      const d = await mod.api('/web/v2/home/recommend', { pn: 1, ps: 4 }, ctx)
+      out.recommend = `OK (${(d.cards || []).length} thẻ)`
+    } catch (e) {
+      out.recommend = `lỗi mã ${e.code}: ${e.message}`
+    }
+  }
+  if (!ctx.query.aid && !ctx.query.ep && !ctx.query.id) {
+    out.hint = 'Thêm ?aid=<số video> để kiểm tra luồng phát'
+    return out
+  }
+  t0 = t()
+  let play
+  try {
+    play = await mod.handlers.play(ctx)
+  } catch (e) {
+    out.play = `lỗi: ${e.message}`
+    return out
+  }
+  out.play = {
+    ms: t() - t0,
+    duration: play.duration,
+    locked: play.locked,
+    video: play.video.map((v) => ({ id: v.id, label: v.label, codecs: v.codecs, init: v.init, index: v.index, host: new URL(v.url).host })),
+    audio: play.audio.map((a) => ({ id: a.id, codecs: a.codecs, init: a.init, index: a.index, host: new URL(a.url).host })),
+  }
+  const rep = play.video[play.video.length - 1] || play.mp4?.[0]
+  if (!rep) return out
+  t0 = t()
+  out.probe = await media.probe(rep.url, mod.REFERER).catch((e) => `lỗi: ${e.message}`)
+  out.probeMs = t() - t0
+  t0 = t()
+  try {
+    const r = await request(rep.url, {
+      raw: true,
+      maxBytes: 4096,
+      headers: { Range: 'bytes=0-4095', Referer: mod.REFERER, Accept: '*/*', 'Accept-Encoding': 'identity' },
+    })
+    out.cdn = { status: r.status, bytes: r.body.length, contentRange: r.headers['content-range'] || '', ms: t() - t0 }
+  } catch (e) {
+    out.cdn = `lỗi: ${e.message}`
+  }
+  return out
+}
+
 async function handleSite(site, action, req, res, url) {
   const mod = SITES[site]
   const sid = String(req.headers['x-bili-sid'] || url.searchParams.get('sid') || '')
@@ -192,6 +248,12 @@ async function handleSite(site, action, req, res, url) {
   // Chuyển tiếp luồng video/ảnh (dash.js hoặc thẻ <video> tải trực tiếp)
   if (action === 'stream') {
     media.pipeStream(req, res, media.unb64(query.u), mod.REFERER, setCors)
+    return
+  }
+
+  // Kiểm tra từng bước khi video không phát được: mở trên trình duyệt rồi gửi kết quả cho người hỗ trợ
+  if (action === 'diag') {
+    sendJSON(res, 200, { code: 0, data: await diagnose(mod, { sid, query, body: {} }) })
     return
   }
 

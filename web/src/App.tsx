@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Radio, Search, Tv, X } from 'lucide-react'
+import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Radio, Search, Settings2, Tv, X } from 'lucide-react'
 import type { CatalogIndex, Channel, SearchRow } from './lib/types'
 import { findChannel, loadCountry, loadFeatured, loadIndex, loadLogos, loadSearchRows } from './lib/catalog'
 import { useStore } from './lib/store'
@@ -8,11 +8,12 @@ import { Browse } from './views/Browse'
 import { Library } from './views/Library'
 import { ImportView } from './views/ImportView'
 import { Bilibili } from './views/Bilibili'
+import { Settings } from './views/Settings'
 import { Player } from './components/Player'
 import { ChannelLogo } from './components/ChannelCard'
 import { Flag } from './components/Flag'
 
-type View = 'home' | 'browse' | 'bili' | 'library' | 'import'
+type View = 'home' | 'browse' | 'bili' | 'library' | 'import' | 'settings'
 
 const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Trang chủ', icon: HomeIcon },
@@ -27,10 +28,11 @@ export default function App() {
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
     const h = typeof location !== 'undefined' ? location.hash.replace('#', '') : ''
-    return (['home', 'browse', 'bili', 'library', 'import'] as string[]).includes(h) ? (h as View) : 'home'
+    return (['home', 'browse', 'bili', 'library', 'import', 'settings'] as string[]).includes(h) ? (h as View) : 'home'
   })
   const [index, setIndex] = useState<CatalogIndex | null>(null)
   const [featured, setFeatured] = useState<Channel[]>([])
+  const [vnChannels, setVnChannels] = useState<Channel[]>([])
   const [country, setCountry] = useState('VN')
   const [category, setCategory] = useState('')
   const [active, setActive] = useState<Channel | null>(null)
@@ -52,6 +54,7 @@ export default function App() {
   useEffect(() => {
     loadIndex().then(setIndex).catch(() => undefined)
     loadFeatured().then(setFeatured).catch(() => undefined)
+    loadCountry('VN').then(setVnChannels).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -159,6 +162,16 @@ export default function App() {
         >
           <Search size={19} />
         </button>
+        <button
+          onClick={() => setView('settings')}
+          title="Cài đặt"
+          aria-label="Cài đặt"
+          className={`flex h-11 w-11 items-center justify-center rounded-xl transition ${
+            view === 'settings' ? 'bg-white/10 text-gold-400' : 'text-chalk-400 hover:bg-white/[0.06] hover:text-chalk-100'
+          }`}
+        >
+          <Settings2 size={19} />
+        </button>
       </aside>
 
       {/* Header */}
@@ -185,12 +198,28 @@ export default function App() {
             <Search size={15} />
             <span className="truncate">Tìm kênh, ví dụ: VTV, HBO, CNN...</span>
           </button>
+          <button
+            onClick={() => setView('settings')}
+            aria-label="Cài đặt"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 lg:hidden ${
+              view === 'settings' ? 'text-gold-400' : 'text-chalk-300'
+            }`}
+          >
+            <Settings2 size={17} />
+          </button>
         </div>
       </header>
 
       <main className="lg:pl-[78px]">
         {view === 'home' && (
-          <Home index={index} featured={featured} onPlay={openChannel} onCountry={goCountry} onCategory={goCategory} />
+          <Home
+            index={index}
+            featured={featured}
+            vn={vnChannels}
+            onPlay={openChannel}
+            onCountry={goCountry}
+            onCategory={goCategory}
+          />
         )}
         {view === 'browse' && (
           <Browse
@@ -203,7 +232,8 @@ export default function App() {
             onPlay={openChannel}
           />
         )}
-        {view === 'bili' && <Bilibili />}
+        {view === 'bili' && <Bilibili onOpenSettings={() => setView('settings')} />}
+        {view === 'settings' && <Settings />}
         {view === 'library' && <Library onPlay={openChannel} onBrowse={() => setView('browse')} />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
       </main>

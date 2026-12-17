@@ -89,7 +89,7 @@ class ChannelAdapter(
             name.text = ch.name
             meta.text = when {
                 ch.custom -> ch.groups.firstOrNull() ?: "Của tôi"
-                showCountry -> "${Labels.flag(ch.country)} ${Labels.country(ch.country)}"
+                showCountry -> Labels.country(ch.country)
                 else -> ch.groups.firstOrNull()?.let { Labels.category(it) } ?: Labels.country(ch.country)
             }
             badge.text = if (ch.streams.size > 1) "${ch.streams.size} nguồn" else ""

@@ -1,0 +1,145 @@
+import { useEffect, useState } from 'react'
+import { Check, Info, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
+import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
+import { biliApi, type BiliUser } from '../lib/biliVideo'
+import { BiliLogin } from '../components/BiliLogin'
+
+function Card({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="mb-5 rounded-2xl border border-white/[0.08] bg-ink-900/70 p-4 sm:p-5">
+      <h2 className="mb-3 flex items-center gap-2 font-title text-[15px] font-bold text-chalk-100">
+        {icon}
+        {title}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+/** Cài đặt: cầu nối Bilibili, tài khoản bilibili.tv. */
+export function Settings() {
+  const [bridgeInput, setBridgeInput] = useState(getBridgeBase())
+  const [bridgeMsg, setBridgeMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [user, setUser] = useState<BiliUser | null | undefined>(undefined)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const [rev, setRev] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    biliApi
+      .me('tv', true)
+      .then((r) => alive && setUser(r.login ? r.user || null : null))
+      .catch(() => alive && setUser(null))
+    return () => {
+      alive = false
+    }
+  }, [rev])
+
+  const check = async (save: boolean) => {
+    setTesting(true)
+    setBridgeMsg(null)
+    const url = bridgeInput.trim().replace(/\/+$/, '')
+    const r = await testBridge(url)
+    setTesting(false)
+    if (r.ok && save) {
+      setBridgeBase(url)
+      setBridgeInput(getBridgeBase())
+      setRev((n) => n + 1)
+    }
+    setBridgeMsg({ ok: r.ok, text: r.ok ? (save ? 'Kết nối được, đã lưu.' : 'Kết nối được.') : `Chưa gọi được (${r.detail}).` })
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[860px] px-4 pb-24 pt-5 lg:pb-10">
+      <h1 className="mb-5 flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">
+        <Settings2 className="text-gold-500" size={22} /> Cài đặt
+      </h1>
+
+      <Card title="Cầu nối Bilibili" icon={<Plug size={16} className="text-gold-500" />}>
+        <p className="text-[12.5px] leading-relaxed text-chalk-400">
+          Bilibili không cho web ở tên miền khác gọi thẳng, nên SóngTV đi qua một cầu nối nhỏ chạy trên VPS của bạn
+          (thư mục <span className="font-mono text-chalk-200">web/bilibili-bridge</span>, chạy{' '}
+          <span className="font-mono text-chalk-200">node server.js</span>). Trang web chạy https thì cầu nối cũng phải https.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            value={bridgeInput}
+            onChange={(e) => setBridgeInput(e.target.value)}
+            placeholder="https://bili.tenmiencuaban.com"
+            className="min-w-0 flex-1 rounded-lg border border-white/[0.09] bg-ink-950 px-3 py-2.5 font-mono text-[12.5px] text-chalk-100 outline-none placeholder:text-chalk-500"
+          />
+          <button
+            onClick={() => void check(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-gold-500 px-3.5 py-2.5 text-[13px] font-semibold text-ink-950 transition hover:brightness-110"
+          >
+            {testing ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Kiểm tra & lưu
+          </button>
+          <button
+            onClick={() => {
+              setBridgeBase('')
+              setBridgeInput(getBridgeBase())
+              setBridgeMsg({ ok: true, text: `Đã xoá, dùng địa chỉ mặc định: ${getBridgeBase()}` })
+              setRev((n) => n + 1)
+            }}
+            className="rounded-lg bg-white/[0.06] px-3.5 py-2.5 text-[13px] text-chalk-300 transition hover:bg-white/[0.12]"
+          >
+            Đặt lại
+          </button>
+        </div>
+        {bridgeMsg && (
+          <p className={`mt-2 text-[12.5px] ${bridgeMsg.ok ? 'text-jade-500' : 'text-red-300'}`}>{bridgeMsg.text}</p>
+        )}
+        {!isBridgeConfigured() && !bridgeMsg && (
+          <p className="mt-2 text-[12px] text-chalk-500">Đang dùng địa chỉ mặc định {getBridgeBase()} (cầu nối đặt cùng tên miền).</p>
+        )}
+      </Card>
+
+      <Card title="Tài khoản bilibili.tv" icon={<UserRound size={16} className="text-gold-500" />}>
+        {user === undefined ? (
+          <p className="flex items-center gap-2 text-sm text-chalk-400">
+            <Loader2 size={14} className="animate-spin" /> Đang kiểm tra…
+          </p>
+        ) : user ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {user.face && <img src={user.face} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" />}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-chalk-100">{user.name}</p>
+              <p className="font-mono text-[11px] text-chalk-400">UID {user.id}</p>
+            </div>
+            <button
+              onClick={async () => {
+                await biliApi.logout('tv').catch(() => undefined)
+                setUser(null)
+              }}
+              className="flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-3.5 py-2 text-[13px] text-chalk-200 hover:bg-white/[0.12]"
+            >
+              <LogOut size={14} /> Đăng xuất
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex-1 text-[13px] text-chalk-400">
+              Đăng nhập để xem chất lượng cao hơn và video mới từ các kênh bạn theo dõi. Cookie chỉ lưu trên cầu nối của bạn.
+            </p>
+            <button
+              onClick={() => setLoginOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-gold-500 px-3.5 py-2 text-[13px] font-semibold text-ink-950"
+            >
+              <LogIn size={14} /> Đăng nhập
+            </button>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Giới thiệu" icon={<Info size={16} className="text-gold-500" />}>
+        <p className="text-[12.5px] leading-relaxed text-chalk-400">
+          SóngTV chỉ là trình phát: danh sách kênh truyền hình lấy từ dữ liệu công khai của iptv-org, video Bilibili phát
+          từ bilibili.tv qua cầu nối của bạn. Cài đặt được lưu trong trình duyệt này.
+        </p>
+      </Card>
+
+      {loginOpen && <BiliLogin site="tv" onClose={() => setLoginOpen(false)} onDone={(u) => setUser(u)} />}
+    </div>
+  )
+}

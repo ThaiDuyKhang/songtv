@@ -22,6 +22,8 @@ export type BiliCard = {
   duration: string
   views: string
   badge: string
+  /** Thời điểm đăng (ms), 0 nếu không rõ */
+  ts?: number
 }
 
 export type BiliChannel = { site: BiliSite; id: string; name: string; face: string; sign: string; fans: string }
@@ -66,7 +68,16 @@ export type BiliPlay = {
 /** Thứ cần mở: video UGC, phim/anime (season + tập), hoặc video bilibili.com (BV + phần). */
 export type BiliTarget = { site: BiliSite; kind: 'ugc' | 'ogv'; id: string; ep?: string; p?: number; title?: string }
 
-export type Page<T> = { items: T[]; hasMore: boolean; cursor?: string; channels?: BiliChannel[]; info?: BiliChannel | null }
+export type Page<T> = {
+  items: T[]
+  hasMore: boolean
+  cursor?: string
+  channels?: BiliChannel[]
+  info?: BiliChannel | null
+  updated?: string
+}
+
+export type HomeRow = { key: string; title: string; items: BiliCard[]; hasMore: boolean }
 
 export class BiliError extends Error {
   status: number
@@ -85,7 +96,6 @@ export class BiliError extends Error {
 // Mã phiên trình duyệt
 // ---------------------------------------------------------------------------
 const LS_SID = 'songtv.biliSid'
-const LS_MODE = 'songtv.biliMode.'
 
 export function getSid(): string {
   try {
@@ -98,23 +108,6 @@ export function getSid(): string {
     return sid
   } catch {
     return ''
-  }
-}
-
-/** Cách phát: 'proxy' = video đi qua cầu nối (chắc chạy, tốn băng thông VPS); 'direct' = tải thẳng từ CDN. */
-export type PlayMode = 'proxy' | 'direct'
-export function getPlayMode(site: BiliSite): PlayMode {
-  try {
-    return localStorage.getItem(LS_MODE + site) === 'direct' ? 'direct' : 'proxy'
-  } catch {
-    return 'proxy'
-  }
-}
-export function setPlayMode(site: BiliSite, mode: PlayMode) {
-  try {
-    localStorage.setItem(LS_MODE + site, mode)
-  } catch {
-    /* bỏ qua */
   }
 }
 
@@ -171,13 +164,12 @@ export const biliApi = {
   loginCookie: (site: BiliSite, cookie: string) => post<{ login: boolean; user: BiliUser }>(`${site}/login/cookie`, { cookie }),
   logout: (site: BiliSite) => post<{ login: boolean }>(`${site}/logout`, {}),
 
-  home: (site: BiliSite, pn = 1) => call<Page<BiliCard>>(`${site}/home`, { pn }),
+  home: () => call<{ rows: HomeRow[]; errors: string[] }>('tv/home'),
+  row: (key: string, pn = 1) => call<Page<BiliCard>>('tv/row', { key, pn }),
+  feed: (pn = 1, refresh = false) => call<Page<BiliCard>>('tv/feed', { pn, refresh: refresh ? 1 : undefined }),
   search: (site: BiliSite, q: string, pn = 1) => call<Page<BiliCard>>(`${site}/search`, { q, pn }),
   following: (site: BiliSite, cursor?: string) => call<Page<BiliChannel>>(`${site}/following`, { cursor }),
   channel: (site: BiliSite, mid: string, pn = 1) => call<Page<BiliCard>>(`${site}/channel`, { mid, pn }),
-  favs: () => call<{ items: { id: string; title: string; count: number }[] }>('cn/favs'),
-  fav: (id: string, pn = 1) => call<Page<BiliCard>>('cn/fav', { id, pn }),
-  later: () => call<Page<BiliCard>>('cn/later'),
   resolve: (url: string) => call<{ url: string }>('resolve', { url }),
 
   detail: (t: BiliTarget) =>
@@ -198,9 +190,24 @@ function absolute(u: string) {
   return new URL(u, location.href).toString()
 }
 
-/** Địa chỉ MPD mà dash.js sẽ tải. */
-export function mpdUrl(site: BiliSite, params: Params, mode: PlayMode) {
-  return absolute(`${getBridgeBase()}/${site}/mpd${qs({ ...params, sid: getSid(), proxy: mode === 'direct' ? 0 : undefined })}`)
+/** Địa chỉ MPD mà dash.js sẽ tải (video luôn đi qua cầu nối). */
+export function mpdUrl(site: BiliSite, params: Params) {
+  return absolute(`${getBridgeBase()}/${site}/mpd${qs({ ...params, sid: getSid() })}`)
+}
+
+/** Trang kiểm tra từng bước của cầu nối cho 1 video (mở khi video không phát được). */
+export function diagUrl(site: BiliSite, params: Params) {
+  return absolute(`${getBridgeBase()}/${site}/diag${qs({ ...params, sid: getSid() })}`)
+}
+
+/** "3 giờ trước", "2 ngày trước"… */
+export function timeAgo(ts?: number): string {
+  if (!ts) return ''
+  const s = Math.max(0, (Date.now() - ts) / 1000)
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} phút trước`
+  if (s < 86400) return `${Math.round(s / 3600)} giờ trước`
+  if (s < 30 * 86400) return `${Math.round(s / 86400)} ngày trước`
+  return new Date(ts).toLocaleDateString('vi-VN')
 }
 
 const b64url = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
