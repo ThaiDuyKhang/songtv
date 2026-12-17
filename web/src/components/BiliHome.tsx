@@ -5,6 +5,7 @@ import { biliApi, cardTarget, type BiliCard, type BiliTarget, type BiliUser, typ
 import { BiliVideoCard } from './BiliCards'
 import { BiliVideoPlayer } from './BiliVideoPlayer'
 import { BiliLogin } from './BiliLogin'
+import { arrange, useLayout } from '../lib/layout'
 
 /** Một hàng video cuộn ngang, có nút cuộn trái/phải trên máy tính. */
 function Strip({ title, icon, items, onOpen }: { title: string; icon?: React.ReactNode; items: BiliCard[]; onOpen: (c: BiliCard) => void }) {
@@ -49,6 +50,7 @@ export function BiliHome({ onOpenBili }: { onOpenBili: () => void }) {
   const [loginOpen, setLoginOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const enabled = isBridgeConfigured()
+  useLayout()
 
   useEffect(() => {
     if (!enabled) return
@@ -94,18 +96,19 @@ export function BiliHome({ onOpenBili }: { onOpenBili: () => void }) {
             ))}
           </div>
         )}
-        {feed.length > 0 && (
-          <Strip title="Mới từ kênh bạn theo dõi" icon={<Users size={15} className="text-gold-500" />} items={feed} onOpen={open} />
-        )}
-        {rows.map((r) => (
-          <Strip
-            key={r.key}
-            title={r.title}
-            icon={r.key === 'recommend' ? <Sparkles size={15} className="text-gold-500" /> : undefined}
-            items={r.items}
-            onOpen={open}
-          />
-        ))}
+        {arrange('bili', [{ key: 'feed', title: 'Mới từ kênh bạn theo dõi', items: feed }, ...rows], (r) => r.key)
+          .filter((r) => r.items.length)
+          .map((r) => (
+            <Strip
+              key={r.key}
+              title={r.title}
+              icon={
+                r.key === 'feed' ? <Users size={15} className="text-gold-500" /> : r.key === 'recommend' ? <Sparkles size={15} className="text-gold-500" /> : undefined
+              }
+              items={r.items}
+              onOpen={open}
+            />
+          ))}
       </div>
       {target && (
         <BiliVideoPlayer

@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Info, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
+import { Check, Copy, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
 import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
 import { biliApi, getSid, type BiliUser } from '../lib/biliVideo'
 import { BiliLogin } from '../components/BiliLogin'
+import { OrderList, type OrderItem } from '../components/OrderList'
+import { HOME_SECTIONS } from '../lib/layout'
+import { BILI_ROWS } from '../lib/biliVideo'
+
+const NAV_ITEMS = [
+  { id: 'home', label: 'Trang chủ' },
+  { id: 'browse', label: 'Kênh' },
+  { id: 'bili', label: 'Bilibili' },
+  { id: 'library', label: 'Thư viện' },
+  { id: 'import', label: 'Nhập nguồn' },
+]
 
 function Card({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -133,6 +144,14 @@ export function Settings() {
         )}
       </Card>
 
+      <Card title="Sắp xếp" icon={<ListOrdered size={16} className="text-gold-500" />}>
+        <p className="mb-3 text-[12.5px] text-chalk-400">Kéo thả hoặc bấm mũi tên để đổi thứ tự, bấm hình con mắt để ẩn. Lưu ngay trong trình duyệt này.</p>
+        <OrderList layoutKey="home" title="Các mục trên Trang chủ" items={HOME_SECTIONS} />
+        <OrderList layoutKey="nav" title="Thanh bên (điện thoại: thanh dưới)" items={NAV_ITEMS} hideable={false} />
+        <OrderList layoutKey="bili" title="Các hàng video Bilibili" items={BILI_ROWS} />
+        {user && <ChannelOrder />}
+      </Card>
+
       <Card title="Giới thiệu" icon={<Info size={16} className="text-gold-500" />}>
         <p className="text-[12.5px] leading-relaxed text-chalk-400">
           SóngTV chỉ là trình phát: danh sách kênh truyền hình lấy từ dữ liệu công khai của iptv-org, video Bilibili phát
@@ -168,4 +187,27 @@ function SidRow() {
       </div>
     </div>
   )
+}
+
+/** Thứ tự kênh Bilibili đang theo dõi (nút lọc ở trang Bilibili → Kênh đang theo dõi). */
+function ChannelOrder() {
+  const [items, setItems] = useState<OrderItem[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    biliApi
+      .feed(1)
+      .then((r) => alive && setItems((r.channels || []).map((c) => ({ id: c.id, label: c.name, face: c.face }))))
+      .catch(() => alive && setItems([]))
+    return () => {
+      alive = false
+    }
+  }, [])
+  if (items === null)
+    return (
+      <p className="flex items-center gap-2 text-[12.5px] text-chalk-400">
+        <Loader2 size={13} className="animate-spin" /> Đang tải kênh đang theo dõi…
+      </p>
+    )
+  if (!items.length) return null
+  return <OrderList layoutKey="biliChannels" title={`Kênh Bilibili đang theo dõi · ${items.length}`} items={items} />
 }

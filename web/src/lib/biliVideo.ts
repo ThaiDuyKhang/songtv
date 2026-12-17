@@ -279,3 +279,16 @@ export const cardTarget = (c: BiliCard): BiliTarget => ({
   ep: c.ep || undefined,
   title: c.title,
 })
+
+/** Các hàng video Bilibili (khớp ROWS của cầu nối) — người dùng đổi thứ tự / ẩn ở Cài đặt. */
+export const BILI_ROWS = [
+  { id: 'feed', label: 'Mới từ kênh bạn theo dõi' },
+  { id: 'recommend', label: 'Đề xuất cho bạn' },
+  { id: 'timeline', label: 'Anime mới cập nhật' },
+  { id: 'kw:lồng tiếng', label: 'Phim lồng tiếng' },
+  { id: 'kw:phim ngắn', label: 'Phim ngắn' },
+  { id: 'kw:vietsub', label: 'Vietsub' },
+  { id: 'kw:hoạt hình', label: 'Hoạt hình' },
+  { id: 'kw:hài hước', label: 'Hài hước' },
+  { id: 'kw:âm nhạc', label: 'Âm nhạc' },
+]

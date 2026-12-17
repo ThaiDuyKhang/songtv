@@ -12,6 +12,7 @@ import { Settings } from './views/Settings'
 import { Player } from './components/Player'
 import { ChannelLogo } from './components/ChannelCard'
 import { Flag } from './components/Flag'
+import { arrange, useLayout } from './lib/layout'
 
 type View = 'home' | 'browse' | 'bili' | 'library' | 'import' | 'settings'
 
@@ -25,6 +26,8 @@ const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
 
 export default function App() {
   const { custom } = useStore()
+  useLayout()
+  const nav = arrange('nav', NAV, (n) => n.id)
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
     const h = typeof location !== 'undefined' ? location.hash.replace('#', '') : ''
@@ -143,7 +146,7 @@ export default function App() {
         >
           <Tv size={20} />
         </button>
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <button
             key={n.id}
             onClick={() => setView(n.id)}
@@ -241,7 +244,7 @@ export default function App() {
 
       {/* Bottom nav mobile */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-white/[0.08] bg-ink-900/95 px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden">
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <button
             key={n.id}
             onClick={() => setView(n.id)}

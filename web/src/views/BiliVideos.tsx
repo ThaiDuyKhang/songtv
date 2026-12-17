@@ -14,6 +14,8 @@ import {
   type Page,
 } from '../lib/biliVideo'
 import { BiliChannelChip, BiliVideoCard } from '../components/BiliCards'
+import { arrange, useLayout } from '../lib/layout'
+import { getBridgeBase } from '../lib/bili'
 
 type Section = 'explore' | 'following'
 type Loader<T> = (pn: number, cursor?: string) => Promise<Page<T>>
@@ -174,6 +176,8 @@ function Explore({
   const [errors, setErrors] = useState<string[]>([])
   const [error, setError] = useState<BiliError | null>(null)
   const [feed, setFeed] = useState<BiliCard[]>([])
+  const [oldBridge, setOldBridge] = useState(false)
+  useLayout()
 
   useEffect(() => {
     let alive = true
@@ -184,7 +188,15 @@ function Explore({
         setRows(r.rows)
         setErrors(r.errors || [])
       })
-      .catch((e) => alive && setError(e instanceof BiliError ? e : new BiliError(String(e))))
+      .catch((e) => {
+        if (!alive) return
+        setError(e instanceof BiliError ? e : new BiliError(String(e)))
+        // Cầu nối mới không bao giờ báo "cần đăng nhập" cho trang chủ → lỗi này nghĩa là VPS còn chạy bản cũ
+        fetch(`${getBridgeBase()}/health`)
+          .then((r) => r.json())
+          .then((h) => alive && setOldBridge(!(h?.features || []).includes('home2')))
+          .catch(() => undefined)
+      })
     if (user) {
       biliApi
         .feed(1)
@@ -198,16 +210,16 @@ function Explore({
 
   return (
     <div>
-      {error && <ErrorBox error={error} onLogin={onLogin} />}
-      {user && feed.length > 0 && (
-        <RowStrip
-          title="Mới từ kênh bạn theo dõi"
-          icon={<Users size={16} className="text-gold-500" />}
-          items={feed}
-          onOpen={onOpen}
-          onAuthor={onAuthor}
-          onMore={onFollowing}
-        />
+      {oldBridge ? (
+        <div className="mb-5 rounded-xl border border-gold-500/30 bg-gold-500/[0.08] px-4 py-3 text-[13px] leading-relaxed text-chalk-200">
+          <b>Cầu nối trên VPS đang chạy bản cũ</b>, nên trang chủ báo "cần đăng nhập" dù bạn đã đăng nhập. Cập nhật cầu nối trên VPS:
+          <code className="mt-1.5 block rounded-lg bg-ink-950 px-3 py-2 font-mono text-[12px] text-chalk-100">
+            cd /www/wwwroot/songtv && git pull && pm2 restart bilibili-bridge
+          </code>
+          <span className="mt-1 block text-[12px] text-chalk-400">Chạy bằng Node project của aaPanel thì git pull rồi bấm Restart. Kiểm tra: mở {getBridgeBase()}/health, trong "features" phải có "home2".</span>
+        </div>
+      ) : (
+        error && <ErrorBox error={error} onLogin={onLogin} />
       )}
       {!user && user !== undefined && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-ink-900 px-4 py-3 text-sm text-chalk-300">
@@ -222,17 +234,21 @@ function Explore({
           <Loader2 size={16} className="animate-spin" /> Đang tải trang chủ…
         </div>
       )}
-      {rows?.map((r) => (
-        <RowStrip
-          key={r.key}
-          title={r.title}
-          icon={r.key === 'recommend' ? <Sparkles size={16} className="text-gold-500" /> : undefined}
-          items={r.items}
-          onOpen={onOpen}
-          onAuthor={onAuthor}
-          onMore={() => onMore(r)}
-        />
-      ))}
+      {arrange('bili', [{ key: 'feed', title: 'Mới từ kênh bạn theo dõi', items: user ? feed : [], hasMore: true }, ...(rows || [])], (r) => r.key)
+        .filter((r) => r.items.length)
+        .map((r) => (
+          <RowStrip
+            key={r.key}
+            title={r.title}
+            icon={
+              r.key === 'feed' ? <Users size={16} className="text-gold-500" /> : r.key === 'recommend' ? <Sparkles size={16} className="text-gold-500" /> : undefined
+            }
+            items={r.items}
+            onOpen={onOpen}
+            onAuthor={onAuthor}
+            onMore={r.key === 'feed' ? onFollowing : () => onMore(r)}
+          />
+        ))}
       {rows && !rows.length && (
         <p className="py-10 text-center text-sm text-chalk-400">Chưa lấy được video — thử tìm kiếm hoặc dán link.</p>
       )}
@@ -263,6 +279,7 @@ function Following({
   const [filter, setFilter] = useState<'all' | 'list' | BiliChannel>('all')
   const [chans, setChans] = useState<BiliChannel[]>([])
   const [rev, setRev] = useState(0)
+  useLayout()
 
   const chip = (active: boolean) =>
     `flex shrink-0 items-center gap-2 rounded-full py-1.5 pr-3.5 text-[12.5px] transition ${
@@ -275,7 +292,7 @@ function Following({
         <button onClick={() => setFilter('all')} className={`${chip(filter === 'all')} pl-3.5`}>
           Mới nhất
         </button>
-        {chans.map((c) => (
+        {arrange('biliChannels', chans, (c) => c.id).map((c) => (
           <button key={c.id} onClick={() => setFilter(c)} className={`${chip(typeof filter === 'object' && filter.id === c.id)} pl-1`}>
             {c.face ? (
               <img src={c.face} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />

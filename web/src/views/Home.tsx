@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { ArrowRight, Flame, Globe2, Play, Radio, Sparkles } from 'lucide-react'
 import type { CatalogIndex, Channel } from '../lib/types'
 import { catLabel } from '../lib/types'
@@ -6,6 +6,7 @@ import { ChannelCard, ChannelLogo } from '../components/ChannelCard'
 import { Flag } from '../components/Flag'
 import { toggleFav, useStore, isFav } from '../lib/store'
 import { BiliHome } from '../components/BiliHome'
+import { HOME_SECTIONS, arrange, useLayout } from '../lib/layout'
 
 export function Home({
   index,
@@ -26,6 +27,7 @@ export function Home({
   onOpenBili: () => void
 }) {
   useStore()
+  useLayout()
   // Ưu tiên kênh Việt Nam: kênh chính của hero, hàng đầu tiên, và đứng trước trong "Kênh nổi bật"
   const vnTop = useMemo(() => [...vn].sort((a, b) => b.s.length - a.s.length), [vn])
   const hero = vnTop[0] || featured[0]
@@ -39,9 +41,9 @@ export function Home({
   )
   const cats = useMemo(() => (index?.categories || []).filter((c) => c.id !== 'xxx').slice(0, 10), [index])
 
-  return (
-    <div className="pb-24 lg:pb-10">
-      {/* Hero */}
+  const sections: Record<string, React.ReactNode> = {
+    hero: (
+      <>
       <section className="section-wrap relative overflow-hidden bg-grid pb-0">
         <div className="container-fluid">
           <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_1fr]">
@@ -126,8 +128,10 @@ export function Home({
           </div>
         </div>
       </section>
-
-      {/* Kênh Việt Nam — đầu tiên */}
+      </>
+    ),
+    vn: (
+      <>
       {vnTop.length > 0 && (
         <section className="section-wrap">
           <div className="container-fluid">
@@ -153,11 +157,15 @@ export function Home({
           </div>
         </section>
       )}
-
-      {/* Bilibili: mới, đề xuất, anime, phim, kênh theo dõi */}
+      </>
+    ),
+    bili: (
+      <>
       <BiliHome onOpenBili={onOpenBili} />
-
-      {/* Featured */}
+      </>
+    ),
+    featured: (
+      <>
       <section className="section-wrap pt-0">
         <div className="container-fluid">
           <div className="mb-4 flex items-end justify-between gap-4">
@@ -179,8 +187,10 @@ export function Home({
           </div>
         </div>
       </section>
-
-      {/* Countries */}
+      </>
+    ),
+    countries: (
+      <>
       <section className="section-wrap pt-0">
         <div className="container-fluid">
           <div className="mb-4 flex items-center gap-2">
@@ -206,8 +216,10 @@ export function Home({
           </div>
         </div>
       </section>
-
-      {/* Categories */}
+      </>
+    ),
+    categories: (
+      <>
       <section className="section-wrap pt-0">
         <div className="container-fluid">
           <div className="mb-4 flex items-center gap-2">
@@ -232,6 +244,15 @@ export function Home({
           </div>
         </div>
       </section>
+      </>
+    ),
+  }
+
+  return (
+    <div className="pb-24 lg:pb-10">
+      {arrange('home', HOME_SECTIONS, (x) => x.id).map((x) => (
+        <Fragment key={x.id}>{sections[x.id]}</Fragment>
+      ))}
     </div>
   )
 }
