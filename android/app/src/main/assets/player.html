@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#e8e6e1;font-family:system-ui,-apple-system,sans-serif;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  video{width:100%;height:100%;background:#000;object-fit:contain}
+  #status{position:fixed;top:64px;left:0;right:0;text-align:center;font-size:13px;color:#b9b5ad;padding:0 16px}
+  #spinner{position:fixed;top:50%;left:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border:3px solid rgba(255,255,255,.18);border-top-color:#e0b568;border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap"><video id="v" playsinline webkit-playsinline controls></video></div>
+<div id="spinner"></div>
+<div id="status">Đang chuẩn bị…</div>
+<script src="hls.min.js"></script>
+<script>
+var list = [], idx = -1, hls = null, timer = null, done = false;
+var v = document.getElementById('v');
+var statusEl = document.getElementById('status');
+var spin = document.getElementById('spinner');
+
+function say(t){ statusEl.textContent = t; }
+function spinning(on){ spin.classList.toggle('hide', !on); }
+
+function cleanup(){
+  clearTimeout(timer);
+  v.removeEventListener('playing', onPlaying);
+  v.removeEventListener('error', onNativeError);
+  if (hls) { try { hls.destroy(); } catch(e){} hls = null; }
+}
+
+function onPlaying(){
+  clearTimeout(timer);
+  done = true;
+  spinning(false);
+  say('');
+}
+
+function onNativeError(){ next(); }
+
+function startPlayback(urls){
+  list = urls || [];
+  idx = -1;
+  done = false;
+  next();
+}
+
+function next(){
+  if (done && idx >= 0) return;
+  cleanup();
+  idx++;
+  if (idx >= list.length){
+    if (!done) {
+      say('Không phát được nguồn nào.');
+      try { SongTV.onAllFailed(); } catch(e){}
+    }
+    return;
+  }
+  var src = list[idx];
+  say('Đang thử nguồn ' + (idx+1) + '/' + list.length + '…');
+  spinning(true);
+
+  timer = setTimeout(function(){ next(); }, 12000);
+  v.addEventListener('playing', onPlaying);
+
+  var isHls = /\.m3u8(\?|$)/i.test(src) || !/\.(mp4|ts|webm)(\?|$)/i.test(src);
+  if (isHls && window.Hls && Hls.isSupported()){
+    try {
+      hls = new Hls({
+        manifestLoadingTimeOut: 10000,
+        manifestLoadingMaxRetry: 0,
+        levelLoadingTimeOut: 10000,
+        levelLoadingMaxRetry: 0,
+        fragLoadingTimeOut: 12000,
+        fragLoadingMaxRetry: 1,
+        maxBufferLength: 20
+      });
+      hls.on(Hls.Events.ERROR, function(ev, data){
+        if (data && data.fatal){ cleanup(); next(); }
+      });
+      hls.loadSource(src);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, function(){
+        v.play().catch(function(){});
+      });
+      return;
+    } catch(e){
+      cleanup();
+      next();
+      return;
+    }
+  }
+
+  v.addEventListener('error', onNativeError);
+  v.src = src;
+  v.play().catch(function(){});
+}
+</script>
+</body>
+</html>

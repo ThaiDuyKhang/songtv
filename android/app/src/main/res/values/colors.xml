@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink_950">#05070E</color>
+    <color name="ink_900">#080C18</color>
+    <color name="ink_800">#0B1020</color>
+    <color name="ink_700">#121A2E</color>
+    <color name="gold_500">#F2B950</color>
+    <color name="gold_400">#FFD07A</color>
+    <color name="jade_500">#35D0BA</color>
+    <color name="chalk_100">#EEF2FB</color>
+    <color name="chalk_300">#93A1BA</color>
+    <color name="chalk_400">#66738C</color>
+</resources>

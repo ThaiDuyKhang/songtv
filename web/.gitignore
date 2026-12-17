@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.DS_Store
+*.log
+npm-debug.log*
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.tsbuildinfo
+
+# logo gốc sau khi tải (nếu muốn giữ trong repo thì bỏ dòng dưới)
+# public/logos/
