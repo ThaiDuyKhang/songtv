@@ -219,6 +219,7 @@ export default function App() {
             onPlay={openChannel}
             onCountry={goCountry}
             onCategory={goCategory}
+            onOpenBili={() => setView('bili')}
           />
         )}
         {view === 'browse' && (

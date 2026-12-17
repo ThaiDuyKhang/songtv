@@ -5,6 +5,7 @@ import { catLabel } from '../lib/types'
 import { ChannelCard, ChannelLogo } from '../components/ChannelCard'
 import { Flag } from '../components/Flag'
 import { toggleFav, useStore, isFav } from '../lib/store'
+import { BiliHome } from '../components/BiliHome'
 
 export function Home({
   index,
@@ -13,6 +14,7 @@ export function Home({
   onPlay,
   onCountry,
   onCategory,
+  onOpenBili,
 }: {
   index: CatalogIndex | null
   featured: Channel[]
@@ -21,6 +23,7 @@ export function Home({
   onPlay: (ch: Channel) => void
   onCountry: (code: string) => void
   onCategory: (id: string) => void
+  onOpenBili: () => void
 }) {
   useStore()
   // Ưu tiên kênh Việt Nam: kênh chính của hero, hàng đầu tiên, và đứng trước trong "Kênh nổi bật"
@@ -150,6 +153,9 @@ export function Home({
           </div>
         </section>
       )}
+
+      {/* Bilibili: mới, đề xuất, anime, phim, kênh theo dõi */}
+      <BiliHome onOpenBili={onOpenBili} />
 
       {/* Featured */}
       <section className="section-wrap pt-0">
