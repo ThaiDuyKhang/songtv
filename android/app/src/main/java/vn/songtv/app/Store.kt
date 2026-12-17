@@ -113,6 +113,36 @@ object Store {
         }
         set(v) = prefs.edit().putString("bili_sid", v).apply()
 
+    // ---------------- Giao diện ----------------
+    /** Điện thoại: mở app vào tab nào (home | bili | browse | library). */
+    var startTab: String
+        get() = prefs.getString("ui_start", "home") ?: "home"
+        set(v) = prefs.edit().putString("ui_start", v).apply()
+
+    /** Điện thoại: cỡ thẻ kênh trong lưới — 0 nhỏ, 1 vừa, 2 lớn. */
+    var cardSize: Int
+        get() = prefs.getInt("ui_card", 1)
+        set(v) = prefs.edit().putInt("ui_card", v).apply()
+
+    /** Hiện "N nguồn" trên thẻ kênh. */
+    var showSources: Boolean
+        get() = prefs.getBoolean("ui_sources", true)
+        set(v) = prefs.edit().putBoolean("ui_sources", v).apply()
+
+    /** TV: màu nhấn, nền, cỡ giao diện (chỉ số trong danh sách của TvTheme), mở app vào màn hình nào. */
+    var tvAccent: Int
+        get() = prefs.getInt("tv_accent", 0)
+        set(v) = prefs.edit().putInt("tv_accent", v).apply()
+    var tvBg: Int
+        get() = prefs.getInt("tv_bg", 0)
+        set(v) = prefs.edit().putInt("tv_bg", v).apply()
+    var tvScale: Int
+        get() = prefs.getInt("tv_scale", 1)
+        set(v) = prefs.edit().putInt("tv_scale", v).apply()
+    var tvStart: String
+        get() = prefs.getString("tv_start", "home") ?: "home"
+        set(v) = prefs.edit().putString("tv_start", v).apply()
+
     fun layoutRaw(key: String): String = prefs.getString("layout_$key", "") ?: ""
     fun setLayoutRaw(key: String, v: String) = prefs.edit().putString("layout_$key", v).apply()
 

@@ -50,6 +50,12 @@ class MainActivity : AppCompatActivity() {
         tabs[R.id.nav_settings] = findViewById(R.id.tabSettings)
 
         applyNavOrder()
+        // Thanh dưới chỉ chừa chỗ cho thanh điều hướng của Android (không cộng chiều cao bàn phím)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
+            val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(0, 0, 0, b.bottom)
+            insets
+        }
         home = HomeTab(this, findViewById(R.id.tabHome))
         browse = BrowseTab(this, findViewById(R.id.tabBrowse))
         library = LibraryTab(this, findViewById(R.id.tabLibrary))
@@ -63,17 +69,28 @@ class MainActivity : AppCompatActivity() {
         nav.setOnItemReselectedListener { item ->
             if (item.itemId == R.id.nav_browse) browse.scrollTop()
         }
+        // Mở app vào tab đã chọn ở Cài đặt → Giao diện
+        if (savedInstanceState == null) {
+            when (Store.startTab) {
+                "bili" -> nav.selectedItemId = R.id.nav_bili
+                "browse" -> nav.selectedItemId = R.id.nav_browse
+                "library" -> nav.selectedItemId = R.id.nav_library
+            }
+        }
 
         findViewById<View>(R.id.btnSearch).setOnClickListener {
             if (searching) browse.closeSearch() else openBrowse(country = "ALL", focusSearch = true)
         }
         // Android 15 vẽ tràn viền: chừa chỗ cho thanh trạng thái, thanh điều hướng và bàn phím
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mainRoot)) { v, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            val t = androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            val bars = insets.getInsets(t)
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            // Thanh dưới (BottomNavigationView) tự chừa chỗ cho thanh điều hướng của Android,
-            // nên khung ngoài chỉ chừa phía dưới khi bàn phím đang mở
-            v.setPadding(bars.left, bars.top, bars.right, if (ime.bottom > 0) (ime.bottom - bars.bottom).coerceAtLeast(0) else 0)
+            val imeOn = insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) && ime.bottom > bars.bottom
+            // Bàn phím mở: ẩn thanh dưới (nằm cố định dưới đáy, bị bàn phím che), nội dung kết thúc ngay trên bàn phím.
+            // Bàn phím đóng: thanh dưới tự chừa chỗ cho thanh điều hướng của Android.
+            nav.visibility = if (imeOn) View.GONE else View.VISIBLE
+            v.setPadding(bars.left, bars.top, bars.right, if (imeOn) ime.bottom else 0)
             insets
         }
 
@@ -99,6 +116,8 @@ class MainActivity : AppCompatActivity() {
         searching = on
         findViewById<View>(R.id.titleBlock).visibility = if (on) View.GONE else View.VISIBLE
         findViewById<View>(R.id.searchBar).visibility = if (on) View.VISIBLE else View.GONE
+        // tìm kiếm là tìm trên mọi quốc gia → ẩn nút quốc gia cho ô tìm rộng hơn
+        findViewById<View>(R.id.btnCountry).visibility = if (on || nav.selectedItemId != R.id.nav_browse) View.GONE else View.VISIBLE
         findViewById<android.widget.ImageButton>(R.id.btnSearch).setImageResource(if (on) R.drawable.ic_close else R.drawable.ic_search)
     }
 

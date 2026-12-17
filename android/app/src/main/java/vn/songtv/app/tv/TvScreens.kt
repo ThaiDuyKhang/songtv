@@ -490,6 +490,42 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     }
                 }
             }
+            item(key = "g1$rev") {
+                row("Màu nhấn", Tv.ACCENTS.getOrElse(Store.tvAccent) { Tv.ACCENTS[0] }.name) {
+                    Store.tvAccent = (Store.tvAccent + 1) % Tv.ACCENTS.size
+                    Tv.applyPrefs()
+                    rev++
+                }
+            }
+            item(key = "g2$rev") {
+                row("Màu nền", Tv.BACKDROPS.getOrElse(Store.tvBg) { Tv.BACKDROPS[0] }.name) {
+                    Store.tvBg = (Store.tvBg + 1) % Tv.BACKDROPS.size
+                    Tv.applyPrefs()
+                    rev++
+                }
+            }
+            item(key = "g3$rev") {
+                row("Cỡ giao diện", Tv.SCALES.getOrElse(Store.tvScale) { Tv.SCALES[1] }.second) {
+                    Store.tvScale = (Store.tvScale + 1) % Tv.SCALES.size
+                    Tv.applyPrefs()
+                    rev++
+                }
+            }
+            item(key = "g4$rev") {
+                val starts = listOf("home" to "Trang chủ", "bili" to "Bilibili", "vn" to "Kênh Việt Nam")
+                row("Mở app vào", starts.find { it.first == Store.tvStart }?.second ?: "Trang chủ") {
+                    val i = starts.indexOfFirst { it.first == Store.tvStart }
+                    Store.tvStart = starts[(i + 1) % starts.size].first
+                    rev++
+                }
+            }
+            item(key = "g5$rev") {
+                row("Hiện số nguồn trên thẻ", if (Store.showSources) "Bật" else "Tắt") {
+                    Store.showSources = !Store.showSources
+                    data.bump()
+                    rev++
+                }
+            }
             item(key = "o1") {
                 row("Sắp xếp Trang chủ", "Đổi thứ tự / ẩn") {
                     vn.songtv.app.Layout.edit(context, "Các mục trên Trang chủ", "tvhome", vn.songtv.app.Layout.TV_HOME) { data.bump() }

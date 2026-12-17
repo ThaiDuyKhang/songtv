@@ -31,7 +31,9 @@ class LibraryTab(private val act: MainActivity, root: View) {
     )
 
     init {
-        val span = (act.resources.configuration.screenWidthDp / 118).coerceIn(2, 8)
+        // cỡ thẻ theo Cài đặt → Giao diện: nhỏ / vừa / lớn
+        val cell = intArrayOf(96, 118, 150).getOrElse(Store.cardSize) { 118 }
+        val span = (act.resources.configuration.screenWidthDp / cell).coerceIn(2, 8)
         grid.layoutManager = GridLayoutManager(act, span)
         grid.adapter = adapter
         listOf("Yêu thích", "Đã xem", "Của tôi").forEachIndexed { i, t ->

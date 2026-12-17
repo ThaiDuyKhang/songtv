@@ -7,6 +7,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -18,15 +23,45 @@ import vn.songtv.app.R
 
 /** Bảng màu TV: nền đêm + vàng đồng (giống web SóngTV), phong cách "Đèn chiếu" của PhimTV. */
 object Tv {
-    val Background = Color(0xFF05070E)
-    val Surface = Color(0xFF0E1426)
-    val SurfaceHigh = Color(0xFF1A2440)
-    val Primary = Color(0xFFF2B950)
-    val OnPrimary = Color(0xFF1A1200)
+    class Accent(val name: String, val color: Color, val on: Color)
+    class Backdrop(val name: String, val bg: Color, val surface: Color, val high: Color)
+
+    val ACCENTS = listOf(
+        Accent("Vàng đồng", Color(0xFFF2B950), Color(0xFF1A1200)),
+        Accent("Xanh ngọc", Color(0xFF3DD6B5), Color(0xFF00201A)),
+        Accent("Hồng", Color(0xFFF27BA8), Color(0xFF2A0012)),
+        Accent("Xanh dương", Color(0xFF6AA8FF), Color(0xFF001433)),
+        Accent("Tím", Color(0xFFB48CFF), Color(0xFF1B0A33)),
+    )
+    val BACKDROPS = listOf(
+        Backdrop("Xanh đêm", Color(0xFF05070E), Color(0xFF0E1426), Color(0xFF1A2440)),
+        Backdrop("Đen tuyệt đối", Color(0xFF000000), Color(0xFF0D0D10), Color(0xFF1C1C22)),
+        Backdrop("Xám than", Color(0xFF121316), Color(0xFF1D1F24), Color(0xFF2B2F37)),
+    )
+    val SCALES = listOf(0.9f to "Nhỏ", 1f to "Vừa", 1.1f to "Lớn", 1.2f to "Rất lớn")
+
+    // Màu đọc từ Cài đặt; đổi là cả giao diện TV đổi theo ngay
+    var Background by mutableStateOf(BACKDROPS[0].bg)
+    var Surface by mutableStateOf(BACKDROPS[0].surface)
+    var SurfaceHigh by mutableStateOf(BACKDROPS[0].high)
+    var Primary by mutableStateOf(ACCENTS[0].color)
+    var OnPrimary by mutableStateOf(ACCENTS[0].on)
     val Text = Color(0xFFF4F6FB)
     val TextDim = Color(0xFF9AA6BF)
     val Ring = Color(0xFFFFFFFF)
-    val Glow = Color(0x99F2B950)
+    val Glow get() = Primary.copy(alpha = 0.6f)
+    var Scale by mutableStateOf(1f)
+
+    fun applyPrefs() {
+        val a = ACCENTS.getOrElse(vn.songtv.app.Store.tvAccent) { ACCENTS[0] }
+        val b = BACKDROPS.getOrElse(vn.songtv.app.Store.tvBg) { BACKDROPS[0] }
+        Primary = a.color
+        OnPrimary = a.on
+        Background = b.bg
+        Surface = b.surface
+        SurfaceHigh = b.high
+        Scale = SCALES.getOrElse(vn.songtv.app.Store.tvScale) { SCALES[1] }.first
+    }
 
     /** Menu dọc: thu gọn / mở rộng; nội dung chừa lề trái bằng [ContentStart]. */
     val RailCollapsed = 80.dp
@@ -77,6 +112,11 @@ fun SongTvTheme(content: @Composable () -> Unit) {
     )
     val typography = remember { tvTypography() }
     MaterialTheme(colorScheme = scheme, typography = typography) {
-        CompositionLocalProvider(LocalContentColor provides Tv.Text) { content() }
+        val d = LocalDensity.current
+        // Cỡ giao diện: phóng to / thu nhỏ toàn bộ theo Cài đặt
+        CompositionLocalProvider(
+            LocalContentColor provides Tv.Text,
+            LocalDensity provides Density(d.density * Tv.Scale, d.fontScale),
+        ) { content() }
     }
 }

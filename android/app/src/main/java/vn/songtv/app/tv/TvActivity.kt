@@ -115,6 +115,7 @@ class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Store.init(this)
+        Tv.applyPrefs()
         load(false)
         loadBili()
         setContent { SongTvTheme { TvApp(data, ::load, ::loadBili) } }
@@ -177,7 +178,15 @@ class TvActivity : ComponentActivity() {
 fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var screen by remember { mutableStateOf(Keys.HOME) }
+    var screen by remember {
+        mutableStateOf(
+            when (Store.tvStart) {
+                "bili" -> Keys.BILI
+                "vn" -> Keys.VN
+                else -> Keys.HOME
+            },
+        )
+    }
     var country by remember { mutableStateOf<String?>(null) }
     var biliCh by remember { mutableStateOf<Bili.Ch?>(null) }
     val requesters = remember { NAV.associate { it.key to FocusRequester() } }

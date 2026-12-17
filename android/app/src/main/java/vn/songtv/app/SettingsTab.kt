@@ -87,6 +87,26 @@ class SettingsTab(private val act: MainActivity, root: View) {
             }
         } else account.sub.text = "Cần nhập cầu nối trước"
 
+        section("Giao diện")
+        val starts = listOf("home" to "Trang chủ", "bili" to "Bilibili", "browse" to "Kênh", "library" to "Thư viện")
+        row("Mở app vào", starts.find { it.first == Store.startTab }?.second ?: "Trang chủ") {
+            choose("Mở app vào", starts.map { it.second }, starts.indexOfFirst { it.first == Store.startTab }) { i ->
+                Store.startTab = starts[i].first
+                build()
+            }
+        }
+        val sizes = listOf("Nhỏ — nhiều kênh trên một hàng", "Vừa", "Lớn — dễ nhìn")
+        row("Cỡ thẻ kênh", sizes[Store.cardSize.coerceIn(0, 2)].substringBefore(" —")) {
+            choose("Cỡ thẻ kênh", sizes, Store.cardSize) { i ->
+                Store.cardSize = i
+                act.recreate()
+            }
+        }
+        toggle("Hiện số nguồn trên thẻ", "Nhãn \"3 nguồn\" ở góc thẻ kênh", Store.showSources) {
+            Store.showSources = it
+            act.recreate()
+        }
+
         section("Sắp xếp")
         row("Các mục trên Trang chủ", "Đổi thứ tự, ẩn mục không dùng") {
             Layout.edit(act, "Các mục trên Trang chủ", "home", Layout.HOME) { act.loadIndex(false) }
@@ -188,6 +208,17 @@ class SettingsTab(private val act: MainActivity, root: View) {
         }
         list.addView(r)
         return RowRef(r, block.getChildAt(1) as TextView)
+    }
+
+    private fun choose(title: String, options: List<String>, current: Int, onPick: (Int) -> Unit) {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(act)
+            .setTitle(title)
+            .setSingleChoiceItems(options.toTypedArray(), current) { d, which ->
+                d.dismiss()
+                onPick(which)
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun toggle(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {

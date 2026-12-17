@@ -3,6 +3,7 @@ package vn.songtv.app.tv
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -124,7 +125,7 @@ fun ChannelCard(
             onLongClick = onLongClick,
         ) {
             ChannelArt(ch, Modifier.fillMaxSize())
-            if (ch.streams.size > 1) {
+            if (ch.streams.size > 1 && vn.songtv.app.Store.showSources) {
                 Text(
                     "${ch.streams.size} nguồn",
                     style = MaterialTheme.typography.labelSmall,
@@ -257,8 +258,9 @@ fun SideRail(
             .onFocusChanged { expanded = it.hasFocus }
             .focusRestorer()
             .focusGroup()
-            .padding(vertical = 22.dp, horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(vertical = 18.dp, horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
             Box(
@@ -274,14 +276,14 @@ fun SideRail(
                 Text("SóngTV", style = MaterialTheme.typography.headlineSmall, color = Tv.Text, maxLines = 1)
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(18.dp))
         items.forEach { item ->
             val isSelected = selected == item.key
             TvFocusable(
                 onClick = { onSelect(item) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(40.dp)
                     .then(requesters[item.key]?.let { Modifier.focusRequester(it) } ?: Modifier),
                 shape = RoundedCornerShape(21.dp),
                 focusedScale = 1.03f,

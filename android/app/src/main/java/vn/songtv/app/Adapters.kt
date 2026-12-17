@@ -93,7 +93,7 @@ class ChannelAdapter(
                 showCountry -> Labels.country(ch.country)
                 else -> ch.groups.firstOrNull()?.let { Labels.category(it) } ?: Labels.country(ch.country)
             }
-            badge.text = if (ch.streams.size > 1) "${ch.streams.size} nguồn" else ""
+            badge.text = if (ch.streams.size > 1 && Store.showSources) "${ch.streams.size} nguồn" else ""
             badge.visibility = if (ch.streams.size > 1) View.VISIBLE else View.GONE
             favMark.visibility = if (Store.isFav(ch.id)) View.VISIBLE else View.GONE
             tile.background = tileBackground(ch.id, radiusTop = 12 * itemView.resources.displayMetrics.density)
