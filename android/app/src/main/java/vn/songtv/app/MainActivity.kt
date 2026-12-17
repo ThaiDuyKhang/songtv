@@ -71,7 +71,9 @@ class MainActivity : AppCompatActivity() {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.mainRoot)) { v, insets ->
             val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            // Thanh dưới (BottomNavigationView) tự chừa chỗ cho thanh điều hướng của Android,
+            // nên khung ngoài chỉ chừa phía dưới khi bàn phím đang mở
+            v.setPadding(bars.left, bars.top, bars.right, if (ime.bottom > 0) (ime.bottom - bars.bottom).coerceAtLeast(0) else 0)
             insets
         }
 
