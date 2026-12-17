@@ -1,28 +1,53 @@
 #!/usr/bin/env node
 /**
- * Cầu nối Bilibili live — chạy trên VPS của bạn.
+ * Cầu nối Bilibili — chạy trên VPS của bạn.
  *
- * Vì sao cần: API của Bilibili (api.live.bilibili.com) không gửi header CORS,
- * nên trình duyệt không cho web ở tên miền khác gọi thẳng. Cầu nối này đứng giữa:
- * web gọi nó → nó gọi Bilibili → trả JSON kèm header CORS.
+ * Vì sao cần: API của Bilibili không gửi header CORS, CDN video đòi Referer của
+ * Bilibili, tìm kiếm cần ký WBI… nên trình duyệt không gọi thẳng được. Cầu nối
+ * đứng giữa: web gọi nó → nó gọi Bilibili → trả JSON kèm header CORS.
  *
  * Chạy:   node server.js            (mặc định cổng 8899)
  *         PORT=9000 node server.js
+ *         DATA_DIR=/var/lib/bili node server.js   (nơi lưu phiên đăng nhập)
  * Kiểm tra: curl http://127.0.0.1:8899/health
  *
  * Không cần cài thêm gói nào (chỉ dùng module có sẵn của Node >= 18).
+ *
+ * Nhóm đường dẫn:
+ *   /room/..., /xlive/...        live Bilibili (chuyển nguyên JSON của api.live.bilibili.com)
+ *   /tv/<việc>                    bilibili.tv  (bản quốc tế)
+ *   /cn/<việc>                    bilibili.com (bản Trung Quốc)
+ *      home | search?q= | video | play | mpd | stream?u= | me | login/qr | login/poll?key=
+ *      login/cookie (POST) | logout (POST) | following | channel?mid= | favs | fav?id= | later (chỉ cn)
+ *   /resolve?url=                 mở link rút gọn b23.tv / bili.im
  */
 'use strict'
 
 const http = require('node:http')
 const https = require('node:https')
 const zlib = require('node:zlib')
+const { UpstreamError, request, hostAllowed } = require('./lib/http')
+const session = require('./lib/session')
+const media = require('./lib/media')
+const tv = require('./lib/tv')
+const cn = require('./lib/cn')
 
 const PORT = Number(process.env.PORT || 8899)
-const UPSTREAM = 'api.live.bilibili.com'
+const LIVE_UPSTREAM = 'api.live.bilibili.com'
 const TIMEOUT_MS = Number(process.env.TIMEOUT_MS || 12000)
+const SITES = { tv, cn }
 
-/** Chỉ cho phép các nhóm đường dẫn thật sự cần cho việc xem live. */
+/**
+ * Chỉ cho các web này gọi cầu nối (cách nhau bằng dấu phẩy), ví dụ:
+ *   ALLOW_ORIGINS=https://songtv.tenmiencuaban.com,https://songtv.ten.workers.dev
+ * Bỏ trống = cho mọi web (như bản cũ).
+ */
+const ALLOW_ORIGINS = String(process.env.ALLOW_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+
+/** Live: chỉ cho phép các nhóm đường dẫn thật sự cần cho việc xem live. */
 const ALLOW = [
   /^\/room\/v1\/room\/(get_user_recommend|get_info|get_status_info_by_uids)\b/,
   /^\/xlive\/web-room\/v2\/index\/getRoomPlayInfo\b/,
@@ -32,10 +57,20 @@ const ALLOW = [
   /^\/index\/getHotList\b/,
 ]
 
+function originAllowed(origin) {
+  return !ALLOW_ORIGINS.length || !origin || ALLOW_ORIGINS.includes(origin)
+}
+
 function setCors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Accept')
+  const origin = res.reqOrigin || ''
+  if (!ALLOW_ORIGINS.length) res.setHeader('Access-Control-Allow-Origin', '*')
+  else if (origin && ALLOW_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Accept,Range,X-Bili-Sid')
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Length,Content-Range,Accept-Ranges')
   res.setHeader('Access-Control-Max-Age', '86400')
 }
 
@@ -46,10 +81,18 @@ function sendJSON(res, code, body) {
   res.end(text)
 }
 
-function upstream(urlPath, res) {
+function sendError(res, e) {
+  const status = e instanceof UpstreamError ? e.status : 500
+  const code = e instanceof UpstreamError ? e.code : -1
+  if (!(e instanceof UpstreamError)) console.error('[bilibili-bridge]', e)
+  sendJSON(res, status, { code, message: String(e.message || e) })
+}
+
+/** Live: chuyển nguyên JSON từ api.live.bilibili.com (giữ như bản cũ). */
+function liveUpstream(urlPath, res) {
   const req = https.request(
     {
-      host: UPSTREAM,
+      host: LIVE_UPSTREAM,
       path: urlPath,
       method: 'GET',
       timeout: TIMEOUT_MS,
@@ -99,14 +142,120 @@ function upstream(urlPath, res) {
   req.end()
 }
 
-const server = http.createServer((req, res) => {
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => {
+      size += c.length
+      if (size > 32 * 1024) {
+        req.destroy()
+        resolve({})
+        return
+      }
+      chunks.push(c)
+    })
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8')
+      try {
+        resolve(JSON.parse(text || '{}'))
+      } catch {
+        resolve(Object.fromEntries(new URLSearchParams(text)))
+      }
+    })
+    req.on('error', () => resolve({}))
+  })
+}
+
+/** Link rút gọn → link đầy đủ (chỉ đi theo chuyển hướng trong họ tên miền Bilibili). */
+const SHORT_HOSTS = ['b23.tv', 'bili2233.cn', 'bili.im', 'bili22.cn', 'bili33.cn']
+const FINAL_HOSTS = ['bilibili.com', 'bilibili.tv', 'biliintl.com', ...SHORT_HOSTS]
+async function resolveShort(raw) {
+  let cur = new URL(raw)
+  if (!hostAllowed(cur.hostname, SHORT_HOSTS)) throw new UpstreamError('Chỉ mở được link b23.tv / bili.im', 400)
+  for (let i = 0; i < 5; i++) {
+    const r = await request(cur, { method: 'GET', maxBytes: 64 * 1024, headers: { Accept: 'text/html' } })
+    if (!r.location) break
+    const next = new URL(r.location)
+    if (!hostAllowed(next.hostname, FINAL_HOSTS)) throw new UpstreamError('Link chuyển tới trang lạ', 400)
+    cur = next
+    if (!hostAllowed(cur.hostname, SHORT_HOSTS)) break
+  }
+  return { url: cur.toString() }
+}
+
+async function handleSite(site, action, req, res, url) {
+  const mod = SITES[site]
+  const sid = String(req.headers['x-bili-sid'] || url.searchParams.get('sid') || '')
+  const query = Object.fromEntries(url.searchParams)
+
+  // Chuyển tiếp luồng video/ảnh (dash.js hoặc thẻ <video> tải trực tiếp)
+  if (action === 'stream') {
+    media.pipeStream(req, res, media.unb64(query.u), mod.REFERER, setCors)
+    return
+  }
+
+  // Manifest DASH dựng từ luồng phát: hình + tiếng tách riêng → 1 file MPD
+  if (action === 'mpd') {
+    try {
+      const ctx = { sid, query, body: {} }
+      const play = await mod.handlers.play(ctx)
+      if (!play.video.length) throw new UpstreamError('Video này chỉ có MP4, không cần MPD', 404)
+      const [video, audio] = await Promise.all([
+        media.fillRanges(play.video, mod.REFERER),
+        media.fillRanges(play.audio.slice(0, 2), mod.REFERER),
+      ])
+      if (!video.length) throw new UpstreamError('Không đọc được cấu trúc luồng video từ CDN', 502)
+      const direct = query.proxy === '0'
+      const xml = media.buildMpd({ duration: play.duration, video, audio }, (r) =>
+        direct ? r.url.replace(/^http:\/\//, 'https://') : `stream?u=${media.b64(r.url)}`,
+      )
+      setCors(res)
+      res.writeHead(200, { 'Content-Type': 'application/dash+xml; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(xml)
+    } catch (e) {
+      sendError(res, e)
+    }
+    return
+  }
+
+  const fn = mod.handlers[action]
+  if (!fn) {
+    sendJSON(res, 404, { code: -1, message: `không có việc ${site}/${action}` })
+    return
+  }
+  const isWrite = action === 'login/cookie' || action === 'logout'
+  if (isWrite && req.method !== 'POST') {
+    sendJSON(res, 405, { code: -1, message: 'cần POST' })
+    return
+  }
+  if ((action.startsWith('login') || isWrite) && !session.validSid(sid)) {
+    sendJSON(res, 400, { code: -1, message: 'thiếu mã phiên (X-Bili-Sid)' })
+    return
+  }
+  try {
+    const body = req.method === 'POST' ? await readBody(req) : {}
+    const data = await fn({ sid, query, body })
+    sendJSON(res, 200, { code: 0, data })
+  } catch (e) {
+    sendError(res, e)
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  res.reqOrigin = String(req.headers.origin || '')
+  // Trình duyệt luôn gửi Origin khi web gọi API; video/ảnh tải bằng thẻ <video> thì có thể không có.
+  if (!originAllowed(res.reqOrigin)) {
+    sendJSON(res, 403, { code: -1, message: 'origin not allowed' })
+    return
+  }
   if (req.method === 'OPTIONS') {
     setCors(res)
     res.writeHead(204)
     res.end()
     return
   }
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'HEAD') {
     sendJSON(res, 405, { code: -1, message: 'method not allowed' })
     return
   }
@@ -120,23 +269,48 @@ const server = http.createServer((req, res) => {
   }
 
   // Cho phép gắn sau nginx ở các tiền tố này để khỏi phải sửa đường dẫn.
-  let path = url.pathname.replace(/^\/(api|bili|bridge)(?=\/)/, '')
+  const path = url.pathname.replace(/^\/(api|bili|bridge)(?=\/)/, '')
 
   if (path === '/health' || path === '/') {
-    sendJSON(res, 200, { ok: true, upstream: UPSTREAM, now: new Date().toISOString() })
+    sendJSON(res, 200, {
+      ok: true,
+      upstream: LIVE_UPSTREAM,
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login'],
+      now: new Date().toISOString(),
+    })
     return
   }
 
+  const site = path.match(/^\/(tv|cn)\/([a-z]+(?:\/[a-z]+)?)$/)
+  if (site) {
+    await handleSite(site[1], site[2], req, res, url)
+    return
+  }
+
+  if (path === '/resolve') {
+    try {
+      sendJSON(res, 200, { code: 0, data: await resolveShort(url.searchParams.get('url') || '') })
+    } catch (e) {
+      sendError(res, e instanceof TypeError ? new UpstreamError('Link không hợp lệ', 400) : e)
+    }
+    return
+  }
+
+  if (req.method !== 'GET') {
+    sendJSON(res, 405, { code: -1, message: 'method not allowed' })
+    return
+  }
   if (!ALLOW.some((rx) => rx.test(path))) {
     sendJSON(res, 403, { code: -1, message: `path not allowed: ${path}` })
     return
   }
 
   const qs = url.search ? url.search : ''
-  upstream(path + qs, res)
+  liveUpstream(path + qs, res)
 })
 
 server.keepAliveTimeout = 30000
 server.listen(PORT, () => {
-  console.log(`[bilibili-bridge] http://0.0.0.0:${PORT} -> https://${UPSTREAM}`)
+  console.log(`[bilibili-bridge] http://0.0.0.0:${PORT}  (live + bilibili.tv + bilibili.com)`)
+  if (ALLOW_ORIGINS.length) console.log(`[bilibili-bridge] chỉ nhận từ: ${ALLOW_ORIGINS.join(', ')}`)
 })

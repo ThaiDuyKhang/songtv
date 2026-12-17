@@ -1,0 +1,421 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ExternalLink, ListVideo, Loader2, Lock, LogIn, RefreshCw, Server, UserRound, Zap } from 'lucide-react'
+import {
+  BiliError,
+  biliApi,
+  getPlayMode,
+  mpdUrl,
+  playParams,
+  setPlayMode,
+  streamUrl,
+  type BiliDetail,
+  type BiliPlay,
+  type BiliSite,
+  type BiliTarget,
+  type PlayMode,
+} from '../lib/biliVideo'
+
+type DashPlayer = import('dashjs').MediaPlayerClass
+type Level = { id: string; label: string; height: number }
+
+/** Khi tải thẳng từ CDN: bỏ Referer để CDN Bilibili không chặn tên miền lạ. */
+function useNoReferrer(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    const meta = document.createElement('meta')
+    meta.name = 'referrer'
+    meta.content = 'no-referrer'
+    document.head.appendChild(meta)
+    return () => meta.remove()
+  }, [on])
+}
+
+/** Trình phát video Bilibili (bilibili.tv + bilibili.com): DASH qua dash.js, dự phòng MP4. */
+export function BiliVideoPlayer({
+  target,
+  onClose,
+  onLogin,
+  onChannel,
+}: {
+  target: BiliTarget
+  onClose: () => void
+  onLogin: (site: BiliSite) => void
+  onChannel: (site: BiliSite, mid: string, name: string) => void
+}) {
+  const site = target.site
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const dashRef = useRef<DashPlayer | null>(null)
+  const [detail, setDetail] = useState<BiliDetail | null>(null)
+  const [partId, setPartId] = useState('')
+  const [play, setPlay] = useState<BiliPlay | null>(null)
+  const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading')
+  const [error, setError] = useState<{ msg: string; login?: boolean } | null>(null)
+  const [mode, setMode] = useState<PlayMode>(() => getPlayMode(site))
+  const [useMp4, setUseMp4] = useState(false)
+  const [levels, setLevels] = useState<Level[]>([])
+  const [quality, setQuality] = useState('auto')
+  const [round, setRound] = useState(0)
+  const [showDesc, setShowDesc] = useState(false)
+
+  useNoReferrer(mode === 'direct')
+
+  // 1) Thông tin video + danh sách phần/tập
+  useEffect(() => {
+    let alive = true
+    biliApi
+      .detail(target)
+      .then((d) => {
+        if (!alive) return
+        setDetail(d)
+        setPartId(d.current || d.parts[0]?.id || '')
+      })
+      .catch((e: unknown) => {
+        if (!alive) return
+        const be = e instanceof BiliError ? e : new BiliError(String(e))
+        setError({ msg: be.message, login: be.needLogin })
+        setStatus('error')
+      })
+    return () => {
+      alive = false
+    }
+  }, [target])
+
+  // 2) Lấy luồng phát rồi gắn vào thẻ video
+  useEffect(() => {
+    if (!detail || !partId) return
+    const video = videoRef.current
+    if (!video) return
+    let alive = true
+    let dash: DashPlayer | null = null
+    const params = playParams(detail, partId)
+
+    const fail = (msg: string, login = false) => {
+      if (!alive) return
+      setError({ msg, login })
+      setStatus('error')
+    }
+
+    const startPlayback = () => {
+      video.play().catch(() => {
+        // trình duyệt chặn tự phát có tiếng → tắt tiếng rồi phát
+        video.muted = true
+        video.play().catch(() => undefined)
+      })
+    }
+
+    const run = async () => {
+      let info: BiliPlay
+      try {
+        info = await biliApi.play(site, useMp4 ? { ...params, mp4: 1 } : params)
+      } catch (e) {
+        const be = e instanceof BiliError ? e : new BiliError(String(e))
+        fail(be.message, be.needLogin)
+        return
+      }
+      if (!alive) return
+      setPlay(info)
+
+      // MP4 (bilibili.com dự phòng)
+      if (!info.video.length && info.mp4.length) {
+        const src = info.mp4[0].url
+        video.src = mode === 'direct' ? src : streamUrl(site, src)
+        video.onerror = () => {
+          if (mode === 'direct') switchMode('proxy')
+          else fail('Không phát được luồng MP4 này.')
+        }
+        startPlayback()
+        return
+      }
+
+      const { MediaPlayer } = await import('dashjs')
+      if (!alive) return
+      const p = MediaPlayer().create()
+      dash = p
+      dashRef.current = p
+      p.updateSettings({
+        debug: { logLevel: 1 },
+        streaming: {
+          abr: { autoSwitchBitrate: { video: true }, initialBitrate: { video: 2500 } },
+          buffer: { fastSwitchEnabled: true },
+          retryAttempts: { MPD: 1, MediaSegment: 2, InitializationSegment: 2, IndexSegment: 2 },
+        },
+      })
+      const events = MediaPlayer.events
+      p.on(events.STREAM_INITIALIZED, () => {
+        if (!alive) return
+        const reps = p.getRepresentationsByType('video')
+        const labelOf = new Map(info.video.map((v) => [v.id, v.label]))
+        setLevels(
+          reps
+            .map((r) => ({ id: r.id, height: r.height, label: labelOf.get(r.id) || `${r.height}P` }))
+            .sort((a, b) => b.height - a.height),
+        )
+      })
+      p.on(events.PLAYBACK_PLAYING, () => alive && setStatus('ok'))
+      p.on(events.ERROR, (ev: unknown) => {
+        if (!alive) return
+        const detailMsg = (ev as { error?: { message?: string } })?.error?.message || ''
+        if (mode === 'direct') {
+          switchMode('proxy') // CDN chặn tải thẳng → đi qua cầu nối
+          return
+        }
+        if (site === 'cn' && !useMp4) {
+          setUseMp4(true) // thử luồng MP4
+          setStatus('loading')
+          return
+        }
+        fail(`Không phát được video${detailMsg ? ` (${detailMsg})` : ''}.`)
+      })
+      // Safari trên iPhone (iOS 17.1+) chỉ có ManagedMediaSource — bắt buộc tắt AirPlay mới phát được
+      video.disableRemotePlayback = true
+      p.initialize(video, mpdUrl(site, params, mode), false)
+      startPlayback()
+    }
+
+    const switchMode = (m: PlayMode) => {
+      setPlayMode(site, m)
+      setMode(m)
+      setStatus('loading')
+    }
+
+    const onPlaying = () => alive && setStatus('ok')
+    video.addEventListener('playing', onPlaying)
+    run()
+
+    return () => {
+      alive = false
+      video.removeEventListener('playing', onPlaying)
+      video.onerror = null
+      try {
+        dash?.destroy()
+      } catch {
+        /* bỏ qua */
+      }
+      dashRef.current = null
+      video.removeAttribute('src')
+      video.load()
+    }
+  }, [detail, partId, mode, useMp4, round, site])
+
+  const pickQuality = (id: string) => {
+    setQuality(id)
+    const d = dashRef.current
+    if (!d) return
+    if (id === 'auto') {
+      d.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: true } } } })
+    } else {
+      d.updateSettings({ streaming: { abr: { autoSwitchBitrate: { video: false } } } })
+      d.setRepresentationForTypeById('video', id, true)
+    }
+  }
+
+  const choosePart = (id: string) => {
+    if (id === partId) return
+    setStatus('loading')
+    setError(null)
+    setLevels([])
+    setQuality('auto')
+    setUseMp4(false)
+    setPartId(id)
+  }
+
+  const retry = () => {
+    setError(null)
+    setStatus('loading')
+    setUseMp4(false)
+    setRound((r) => r + 1)
+  }
+
+  const toggleMode = () => {
+    const m: PlayMode = mode === 'proxy' ? 'direct' : 'proxy'
+    setPlayMode(site, m)
+    setError(null)
+    setStatus('loading')
+    setMode(m)
+  }
+
+  const parts = detail?.parts || []
+  const idx = parts.findIndex((p) => p.id === partId)
+  const next = idx >= 0 ? parts[idx + 1] : undefined
+  const title = detail?.title || target.title || 'Bilibili'
+  const partTitle = parts.length > 1 && idx >= 0 ? parts[idx].title : ''
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950">
+      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-ink-950/90 px-3 py-2.5 backdrop-blur sm:px-4">
+        <button
+          onClick={onClose}
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm text-chalk-100 transition hover:bg-white/20"
+        >
+          <ChevronLeft size={16} /> Thoát
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-chalk-100">{title}</p>
+          <p className="truncate font-mono text-[10.5px] uppercase tracking-wider text-chalk-400">
+            {site === 'tv' ? 'bilibili.tv' : 'bilibili.com'}
+            {partTitle ? ` · ${partTitle}` : ''}
+          </p>
+        </div>
+        {detail?.url && (
+          <a
+            href={detail.url}
+            target="_blank"
+            rel="noreferrer"
+            className="hidden shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs text-chalk-100 hover:bg-white/20 sm:flex"
+          >
+            <ExternalLink size={14} /> Mở trên Bilibili
+          </a>
+        )}
+      </div>
+
+      <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-4 p-0 sm:p-4 lg:flex-row">
+        <div className="min-w-0 flex-1">
+          <div className="relative aspect-video max-h-[78vh] w-full overflow-hidden bg-black sm:rounded-xl">
+            <video
+              ref={videoRef}
+              controls
+              playsInline
+              className="absolute inset-0 h-full w-full bg-black object-contain"
+              onEnded={() => next && choosePart(next.id)}
+            />
+            {status === 'loading' && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
+                <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-gold-500" />
+                <p className="text-sm text-chalk-200">Đang lấy luồng từ Bilibili…</p>
+              </div>
+            )}
+            {status === 'error' && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center">
+                <p className="max-w-md text-sm text-chalk-200">{error?.msg || 'Không phát được video.'}</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {error?.login && (
+                    <button
+                      onClick={() => onLogin(site)}
+                      className="flex items-center gap-1.5 rounded-full bg-gold-500 px-4 py-2 text-sm font-semibold text-ink-950"
+                    >
+                      <LogIn size={15} /> Đăng nhập
+                    </button>
+                  )}
+                  <button
+                    onClick={retry}
+                    className="flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-sm text-chalk-100 hover:bg-white/20"
+                  >
+                    <RefreshCw size={15} /> Thử lại
+                  </button>
+                  {detail?.url && (
+                    <a
+                      href={detail.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-sm text-chalk-100 hover:bg-white/20"
+                    >
+                      <ExternalLink size={15} /> Xem trên Bilibili
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Thanh chất lượng + cách phát */}
+          <div className="flex flex-wrap items-center gap-2 px-3 pt-3 sm:px-0">
+            {levels.length > 0 && (
+              <select
+                value={quality}
+                onChange={(e) => pickQuality(e.target.value)}
+                className="rounded-lg border border-white/15 bg-ink-900 px-2.5 py-1.5 font-mono text-[12px] text-chalk-200 outline-none"
+              >
+                <option value="auto">Tự động</option>
+                {levels.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            {play?.locked?.length ? (
+              <button
+                onClick={() => onLogin(site)}
+                className="flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[12px] text-chalk-300 hover:bg-white/[0.1]"
+                title="Đăng nhập tài khoản để mở chất lượng cao hơn"
+              >
+                <Lock size={13} /> {play.locked.join(', ')}
+              </button>
+            ) : null}
+            <button
+              onClick={toggleMode}
+              className="ml-auto flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[12px] text-chalk-300 hover:bg-white/[0.1]"
+              title={
+                mode === 'proxy'
+                  ? 'Video đang đi qua cầu nối (chắc chạy, tốn băng thông VPS). Bấm để tải thẳng từ CDN.'
+                  : 'Đang tải thẳng từ CDN Bilibili. Bấm để đi qua cầu nối.'
+              }
+            >
+              {mode === 'proxy' ? <Server size={13} /> : <Zap size={13} />}
+              {mode === 'proxy' ? 'Qua cầu nối' : 'Thẳng từ CDN'}
+            </button>
+          </div>
+
+          {/* Thông tin */}
+          {detail && (
+            <div className="px-3 pb-6 pt-3 sm:px-0">
+              <h1 className="text-lg font-semibold leading-snug text-chalk-100">{detail.title}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] text-chalk-400">
+                {detail.author.name && detail.author.id && (
+                  <button
+                    onClick={() => {
+                      onChannel(site, detail.author.id, detail.author.name)
+                      onClose()
+                    }}
+                    className="flex items-center gap-2 rounded-full bg-white/[0.06] py-1 pl-1 pr-3 text-chalk-200 transition enabled:hover:bg-white/[0.12]"
+                  >
+                    {detail.author.face ? (
+                      <img src={detail.author.face} alt="" referrerPolicy="no-referrer" className="h-6 w-6 rounded-full object-cover" />
+                    ) : (
+                      <UserRound size={16} className="ml-1" />
+                    )}
+                    {detail.author.name}
+                  </button>
+                )}
+                {detail.views && <span>{detail.views} lượt xem</span>}
+                {detail.date && <span>{detail.date.slice(0, 10)}</span>}
+              </div>
+              {detail.desc && (
+                <p
+                  onClick={() => setShowDesc((v) => !v)}
+                  className={`mt-3 cursor-pointer whitespace-pre-line text-[13px] leading-relaxed text-chalk-300 ${showDesc ? '' : 'line-clamp-3'}`}
+                >
+                  {detail.desc}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {parts.length > 1 && (
+          <aside className="w-full shrink-0 px-3 pb-10 sm:px-0 lg:w-[340px]">
+            <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-chalk-200">
+              <ListVideo size={16} className="text-gold-500" />
+              {detail?.kind === 'ogv' ? 'Danh sách tập' : 'Các phần'} · {parts.length}
+            </p>
+            <div className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">
+              {parts.map((p, i) => (
+                <button
+                  key={p.id}
+                  onClick={() => choosePart(p.id)}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition ${
+                    p.id === partId ? 'bg-gold-500/15 text-gold-300' : 'text-chalk-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <span className="w-7 shrink-0 font-mono text-[11px] text-chalk-500">{i + 1}</span>
+                  <span className="line-clamp-2">{p.title}</span>
+                  {p.id === partId && status === 'loading' && <Loader2 size={13} className="ml-auto shrink-0 animate-spin" />}
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  )
+}

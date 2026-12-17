@@ -6,3 +6,6 @@ local.properties
 *.log
 .DS_Store
 **/songtv.keystore
+
+# phiên đăng nhập Bilibili của cầu nối (chứa cookie)
+web/bilibili-bridge/data/
