@@ -60,6 +60,17 @@ object Store {
 
     // ---------------- Nguồn phát tốt (để lần sau mở nhanh) ----------------
     fun goodUrl(channelId: String): String? = prefs.getString("good_$channelId", null)
+    /** Vị trí đang xem dở (ms) của video có độ dài; 0 = chưa xem / đã xem hết. */
+    fun resumePos(id: String): Long = prefs.getLong("pos_$id", 0L)
+
+    fun saveResumePos(id: String, posMs: Long, durMs: Long) {
+        // gần hết (còn < 30 giây hoặc > 97%) hay mới xem < 10 giây thì coi như không cần xem tiếp
+        val done = durMs > 0 && (durMs - posMs < 30_000 || posMs > durMs * 0.97)
+        val e = prefs.edit()
+        if (posMs < 10_000 || done) e.remove("pos_$id") else e.putLong("pos_$id", posMs)
+        e.apply()
+    }
+
     fun setGoodUrl(channelId: String, url: String) = prefs.edit().putString("good_$channelId", url).apply()
 
     // ---------------- Cài đặt ----------------

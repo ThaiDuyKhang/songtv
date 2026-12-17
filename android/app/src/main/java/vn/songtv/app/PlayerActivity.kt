@@ -88,6 +88,16 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var titleView: TextView
     private lateinit var subView: TextView
     private lateinit var liveBadge: View
+    private lateinit var seekRow: View
+    private lateinit var seekBar: android.widget.SeekBar
+    private lateinit var posText: TextView
+    private lateinit var durText: TextView
+    private var seeking = false
+    /** Đã nhảy tới vị trí xem dở của video này chưa (mỗi lần mở video chỉ một lần). */
+    private var resumeDone = false
+    /** Nối lại giữa chừng: tua về đúng chỗ đang xem sau khi phát lại. */
+    private var pendingSeek = 0L
+    private var lastSave = 0L
     private lateinit var btnPlay: ImageButton
     private lateinit var btnPrev: ImageButton
     private lateinit var btnNext: ImageButton
@@ -138,6 +148,12 @@ class PlayerActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val hideControls = Runnable { setControls(false) }
+    private val progressTick = object : Runnable {
+        override fun run() {
+            updateProgress()
+            handler.postDelayed(this, 500)
+        }
+    }
     private val hideHint = Runnable { gestureHint.visibility = View.GONE }
     private val watchdog = Runnable { onStreamFail("hết thời gian chờ") }
     private val stallDog = Runnable { onStreamFail("đứng hình quá lâu") }
@@ -210,6 +226,33 @@ class PlayerActivity : AppCompatActivity() {
         titleView = findViewById(R.id.title)
         subView = findViewById(R.id.sub)
         liveBadge = findViewById(R.id.liveBadge)
+        seekRow = findViewById(R.id.seekRow)
+        seekBar = findViewById(R.id.seekBar)
+        posText = findViewById(R.id.posText)
+        durText = findViewById(R.id.durText)
+        seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val d = player?.duration ?: return
+                posText.text = fmtTime(d * p / 1000)
+                // remote / bàn phím: tua ngay; kéo tay: tua khi thả
+                if (!seeking) player?.seekTo(d * p / 1000)
+                scheduleHide()
+            }
+
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) {
+                seeking = true
+                handler.removeCallbacks(hideControls)
+            }
+
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) {
+                seeking = false
+                val d = player?.duration ?: return
+                player?.seekTo(d * sb.progress / 1000)
+                scheduleHide()
+            }
+        })
+        handler.post(progressTick)
         btnPlay = findViewById(R.id.btnPlay)
         btnPrev = findViewById(R.id.btnPrev)
         btnNext = findViewById(R.id.btnNext)
@@ -296,6 +339,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun loadChannel(index: Int) {
         val list = PlayQueue.list
         if (list.isEmpty()) return
+        saveProgress(force = true)
+        resumeDone = false
+        pendingSeek = 0L
+        seekRow.visibility = View.GONE
         val i = ((index % list.size) + list.size) % list.size
         PlayQueue.index = i
         channel = list[i]
@@ -410,6 +457,7 @@ class PlayerActivity : AppCompatActivity() {
         // không nhảy sang nguồn khác
         if (streamIdx in okStreams && reconnects < 4) {
             reconnects++
+            if (isVod()) pendingSeek = maxOf(pendingSeek, player?.currentPosition ?: 0L)
             setLoading(true)
             statusText.text = "Mất tín hiệu ($reason) → nối lại nguồn ${streamIdx + 1} (lần $reconnects)…"
             handler.postDelayed(reconnectRun, 1200L * reconnects)
@@ -524,6 +572,26 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(watchdog)
         handler.removeCallbacks(stallDog)
         if (okStreams.add(streamIdx) || reconnects > 0) reconnects = 0
+        if (isVod()) {
+            seekRow.visibility = View.VISIBLE
+            val d = player?.duration ?: 0L
+            if (d > 0) seekBar.keyProgressIncrement = maxOf(1, (10_000L * 1000 / d).toInt()) // remote: mỗi lần bấm ~10 giây
+            when {
+                pendingSeek > 0 -> {
+                    player?.seekTo(pendingSeek)
+                    pendingSeek = 0L
+                    resumeDone = true
+                }
+                !resumeDone -> {
+                    resumeDone = true
+                    val pos = Store.resumePos(channel.id)
+                    if (pos > 0 && (d <= 0 || pos < d - 30_000)) {
+                        player?.seekTo(pos)
+                        toast("Xem tiếp từ ${fmtTime(pos)}")
+                    }
+                }
+            }
+        } else seekRow.visibility = View.GONE
         setLoading(false)
         statusText.text = ""
         errorBox.visibility = View.GONE
@@ -1034,7 +1102,15 @@ class PlayerActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_MENU -> { showSources(); return true }
                 KeyEvent.KEYCODE_DPAD_UP -> if (idle) { stepChannel(-1); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> if (idle) { stepChannel(1); return true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (isVod()) { seekBy(10_000); setControls(true); return true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> if (isVod()) { seekBy(-10_000); setControls(true); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (idle) {
+                    if (isVod()) {
+                        seekBy(if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 10_000 else -10_000)
+                        setControls(true)
+                        seekBar.requestFocus()
+                        return true
+                    }
                     if (isFull() && PlayQueue.list.size > 1 && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) toggleSidePanel()
                     else setControls(true)
                     return true
@@ -1064,6 +1140,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        saveProgress(force = true)
         val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
         if (!pip) {
             player?.playWhenReady = false
@@ -1071,7 +1148,53 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /** Video có độ dài (không phải kênh live). */
+    private fun isVod(): Boolean {
+        val p = player ?: return false
+        return !usingWeb && !p.isCurrentMediaItemLive && p.duration != C.TIME_UNSET && p.duration > 0
+    }
+
+    private fun fmtTime(ms: Long): String {
+        val t = (ms / 1000).coerceAtLeast(0)
+        val h = t / 3600
+        val m = (t % 3600) / 60
+        val s = t % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    }
+
+    private fun updateProgress() {
+        val p = player ?: return
+        if (!isVod() || seekRow.visibility != View.VISIBLE) return
+        val d = p.duration
+        if (!seeking) {
+            seekBar.progress = (p.currentPosition * 1000 / d).toInt()
+            posText.text = fmtTime(p.currentPosition)
+        }
+        seekBar.secondaryProgress = (p.bufferedPosition * 1000 / d).toInt()
+        durText.text = fmtTime(d)
+        saveProgress(force = false)
+    }
+
+    /** Lưu vị trí đang xem (mỗi 5 giây, và khi thoát / đổi video). */
+    private fun saveProgress(force: Boolean) {
+        if (!::channel.isInitialized || !resumeDone) return
+        val p = player ?: return
+        if (!isVod()) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSave < 5000) return
+        lastSave = now
+        Store.saveResumePos(channel.id, p.currentPosition, p.duration)
+    }
+
+    private fun seekBy(ms: Long) {
+        val p = player ?: return
+        val d = p.duration
+        p.seekTo((p.currentPosition + ms).coerceIn(0, if (d > 0) d else Long.MAX_VALUE))
+        updateProgress()
+    }
+
     override fun onDestroy() {
+        saveProgress(force = true)
         handler.removeCallbacksAndMessages(null)
         orientationListener?.disable()
         player?.release()
