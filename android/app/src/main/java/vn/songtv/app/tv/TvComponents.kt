@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,11 +101,13 @@ fun ChannelCard(
     onFocus: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     showCountry: Boolean = true,
+    fill: Boolean = false,
 ) {
-    Column(Modifier.width(CardWidth)) {
+    // fill = true: thẻ rộng theo ô lưới (lưới kênh), false: kích thước cố định (hàng ngang)
+    Column(if (fill) Modifier.fillMaxWidth() else Modifier.width(CardWidth)) {
         TvFocusable(
             onClick = onClick,
-            modifier = modifier.size(CardWidth, CardHeight),
+            modifier = if (fill) modifier.fillMaxWidth().aspectRatio(16f / 9f) else modifier.size(CardWidth, CardHeight),
             focusedScale = 1.08f,
             container = Tv.Surface,
             glow = true,
@@ -226,11 +229,22 @@ fun SideRail(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val width by animateDpAsState(if (expanded) Tv.RailExpanded else Tv.RailCollapsed, tween(200), label = "rail")
+    // Menu mở: làm tối cả màn hình phía sau để chữ menu không đè lên nội dung
+    if (expanded) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.horizontalGradient(0f to Tv.Background, 0.3f to Tv.Background.copy(alpha = 0.92f), 1f to Tv.Background.copy(alpha = 0.55f))),
+        )
+    }
     Column(
         modifier
             .fillMaxHeight()
             .width(width)
-            .background(Brush.horizontalGradient(listOf(Tv.Background.copy(alpha = if (expanded) 1f else 0.9f), Color.Transparent)))
+            .background(
+                if (expanded) Brush.horizontalGradient(listOf(Tv.Background, Tv.Background))
+                else Brush.horizontalGradient(listOf(Tv.Background.copy(alpha = 0.9f), Color.Transparent)),
+            )
             .onFocusChanged { expanded = it.hasFocus }
             .focusRestorer()
             .focusGroup()

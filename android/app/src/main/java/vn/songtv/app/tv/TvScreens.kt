@@ -61,7 +61,7 @@ class TvActions(
     val reload: () -> Unit,
 )
 
-private val GridCellsTv = GridCells.Adaptive(CardWidth + 22.dp)
+private val GridCellsTv = GridCells.Adaptive(180.dp)
 
 // ===================================================================== Trang chủ
 /**
@@ -233,6 +233,7 @@ fun GridScreen(
                     modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
                     onLongClick = { actions.toggleFav(ch) },
                     showCountry = country == null,
+                    fill = true,
                 )
             }
         }
@@ -313,6 +314,7 @@ fun LibraryScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) 
                     onClick = { actions.play(ch, list, if (tab == 0) "Yêu thích" else "Đã xem") },
                     modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
                     onLongClick = { actions.toggleFav(ch) },
+                    fill = true,
                 )
             }
         }
@@ -367,6 +369,7 @@ fun SearchScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
                     ch,
                     onClick = { actions.play(ch, results, "Tìm “${q.trim()}”") },
                     onLongClick = { actions.toggleFav(ch) },
+                    fill = true,
                 )
             }
         }
