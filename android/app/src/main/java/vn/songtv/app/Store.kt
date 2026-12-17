@@ -1,0 +1,140 @@
+package vn.songtv.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Dữ liệu lưu trên máy: yêu thích, đã xem, playlist riêng, nguồn phát tốt, cài đặt. */
+object Store {
+    const val DEFAULT_BASE = "https://songtv-k7m2.web.zaka.live"
+    const val RELEASES_URL = "https://github.com/ThaiDuyKhang/songtv/releases"
+
+    private lateinit var prefs: SharedPreferences
+
+    var favorites: List<Channel> = emptyList(); private set
+    var recent: List<Channel> = emptyList(); private set
+    var custom: List<Channel> = emptyList(); private set
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        prefs = ctx.applicationContext.getSharedPreferences("songtv", Context.MODE_PRIVATE)
+        favorites = fromJson(prefs.getString("fav", "") ?: "")
+        recent = fromJson(prefs.getString("recent", "") ?: "")
+        custom = fromJson(prefs.getString("custom", "") ?: "").map { it.copy(custom = true, country = "CUS") }
+    }
+
+    // ---------------- Yêu thích / đã xem / playlist ----------------
+    fun isFav(id: String) = favorites.any { it.id == id }
+
+    /** Trả về true nếu sau khi bấm kênh đang nằm trong yêu thích. */
+    fun toggleFav(ch: Channel): Boolean {
+        val exists = isFav(ch.id)
+        favorites = if (exists) favorites.filterNot { it.id == ch.id } else listOf(ch) + favorites
+        prefs.edit().putString("fav", toJson(favorites)).apply()
+        return !exists
+    }
+
+    fun addRecent(ch: Channel) {
+        recent = (listOf(ch) + recent.filterNot { it.id == ch.id }).take(40)
+        prefs.edit().putString("recent", toJson(recent)).apply()
+    }
+
+    fun clearRecent() {
+        recent = emptyList()
+        prefs.edit().remove("recent").apply()
+    }
+
+    fun addCustom(list: List<Channel>): Int {
+        val ids = custom.map { it.id }.toSet()
+        val fresh = list.filterNot { it.id in ids }
+        custom = (fresh + custom).take(5000)
+        prefs.edit().putString("custom", toJson(custom)).apply()
+        return fresh.size
+    }
+
+    fun clearCustom() {
+        custom = emptyList()
+        prefs.edit().remove("custom").apply()
+    }
+
+    // ---------------- Nguồn phát tốt (để lần sau mở nhanh) ----------------
+    fun goodUrl(channelId: String): String? = prefs.getString("good_$channelId", null)
+    fun setGoodUrl(channelId: String, url: String) = prefs.edit().putString("good_$channelId", url).apply()
+
+    // ---------------- Cài đặt ----------------
+    var dataBase: String
+        get() = prefs.getString("base", DEFAULT_BASE)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE
+        set(v) = prefs.edit().putString("base", v.trim().trimEnd('/')).apply()
+
+    /** Giới hạn độ phân giải: 0 = tự động, hoặc 1080 / 720 / 480. */
+    var maxHeight: Int
+        get() = prefs.getInt("max_h", 0)
+        set(v) = prefs.edit().putInt("max_h", v).apply()
+
+    var autoNext: Boolean
+        get() = prefs.getBoolean("auto_next", true)
+        set(v) = prefs.edit().putBoolean("auto_next", v).apply()
+
+    var autoPip: Boolean
+        get() = prefs.getBoolean("auto_pip", true)
+        set(v) = prefs.edit().putBoolean("auto_pip", v).apply()
+
+    var showNsfw: Boolean
+        get() = prefs.getBoolean("nsfw", false)
+        set(v) = prefs.edit().putBoolean("nsfw", v).apply()
+
+    var startFullscreen: Boolean
+        get() = prefs.getBoolean("start_full", false)
+        set(v) = prefs.edit().putBoolean("start_full", v).apply()
+
+    var lastCountry: String
+        get() = prefs.getString("last_country", "VN") ?: "VN"
+        set(v) = prefs.edit().putString("last_country", v).apply()
+
+    // ---------------- JSON (giữ định dạng cũ để không mất dữ liệu bản trước) ----------------
+    fun toJson(list: List<Channel>): String {
+        val arr = JSONArray()
+        for (c in list) {
+            val s = JSONArray()
+            c.streams.forEach { st ->
+                s.put(JSONObject().put("u", st.url).put("q", st.quality).put("r", st.referer).put("a", st.userAgent))
+            }
+            val g = JSONArray()
+            c.groups.forEach { g.put(it) }
+            arr.put(
+                JSONObject()
+                    .put("id", c.id).put("n", c.name).put("l", c.logo).put("g", g).put("c", c.country)
+                    .put("s", s).put("x", if (c.nsfw) 1 else 0).put("m", if (c.custom) 1 else 0),
+            )
+        }
+        return arr.toString()
+    }
+
+    fun fromJson(text: String): List<Channel> {
+        if (text.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(text)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val s = o.optJSONArray("s") ?: JSONArray()
+                val streams = (0 until s.length()).mapNotNull { k ->
+                    val so = s.optJSONObject(k) ?: return@mapNotNull null
+                    Stream(so.optString("u"), so.optString("q"), so.optString("r"), so.optString("a"))
+                }.filter { it.url.startsWith("http") }
+                if (streams.isEmpty()) return@mapNotNull null
+                val g = o.optJSONArray("g") ?: JSONArray()
+                Channel(
+                    id = o.optString("id"),
+                    name = o.optString("n"),
+                    logo = o.optString("l"),
+                    groups = (0 until g.length()).map { k -> g.optString(k) },
+                    country = o.optString("c", ""),
+                    streams = streams,
+                    nsfw = o.optInt("x") == 1,
+                    custom = o.optInt("m") == 1 || o.optString("c") == "CUS",
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+}

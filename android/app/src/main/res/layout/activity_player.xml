@@ -1,106 +1,425 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black">
+    android:background="@android:color/black"
+    android:orientation="vertical">
 
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/player_view"
+    <!-- Khung video (dọc: 16:9 phía trên; toàn màn hình: chiếm hết) -->
+    <FrameLayout
+        android:id="@+id/stage"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:use_controller="true"
-        app:show_buffering="when_playing"
-        app:resize_mode="fit" />
+        android:layout_height="220dp"
+        android:background="@android:color/black">
 
-    <LinearLayout
-        android:id="@+id/topBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="#B3000000"
-        android:paddingStart="8dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp">
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/playerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:resize_mode="fit"
+            app:show_buffering="never"
+            app:shutter_background_color="@android:color/black"
+            app:surface_type="surface_view"
+            app:use_controller="false" />
 
-        <ImageButton
-            android:id="@+id/btnBack"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_media_previous"
-            android:contentDescription="Quay lại"
-            android:tint="@color/chalk_100" />
+        <FrameLayout
+            android:id="@+id/webHolder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
 
-        <LinearLayout
-            android:layout_width="0dp"
+        <ProgressBar
+            android:id="@+id/spinner"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/gold_500" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_gravity="center"
+            android:layout_marginTop="58dp"
+            android:shadowColor="#000000"
+            android:shadowRadius="4"
+            android:textColor="@color/chalk_200"
+            android:textSize="12.5sp" />
+
+        <!-- Lớp bắt cử chỉ + bảng điều khiển -->
+        <FrameLayout
+            android:id="@+id/touchLayer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:id="@+id/controls"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <!-- Trên: quay lại, tên kênh, yêu thích, danh sách, PiP -->
+                <LinearLayout
+                    android:id="@+id/topBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top"
+                    android:background="@drawable/scrim_top"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="22dp">
+
+                    <ImageButton
+                        android:id="@+id/btnBack"
+                        style="@style/SongTV.IconBtn"
+                        android:contentDescription="Quay lại"
+                        android:src="@drawable/ic_back" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@android:color/white"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/liveBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/bg_live"
+                                android:paddingStart="5dp"
+                                android:paddingEnd="5dp"
+                                android:text="LIVE"
+                                android:textColor="@android:color/white"
+                                android:textSize="9.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/sub"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@color/chalk_200"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/btnFav"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="Yêu thích"
+                        android:src="@drawable/ic_heart_outline" />
+
+                    <ImageButton
+                        android:id="@+id/btnList"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="Danh sách kênh"
+                        android:src="@drawable/ic_list" />
+
+                    <ImageButton
+                        android:id="@+id/btnPip"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="Cửa sổ nhỏ"
+                        android:src="@drawable/ic_pip" />
+                </LinearLayout>
+
+                <!-- Giữa: kênh trước, phát/dừng, kênh sau -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/btnPrev"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="Kênh trước"
+                        android:src="@drawable/ic_prev" />
+
+                    <ImageButton
+                        android:id="@+id/btnPlay"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:layout_marginStart="28dp"
+                        android:layout_marginEnd="28dp"
+                        android:padding="14dp"
+                        android:contentDescription="Phát / dừng"
+                        android:src="@drawable/ic_pause" />
+
+                    <ImageButton
+                        android:id="@+id/btnNext"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:contentDescription="Kênh sau"
+                        android:src="@drawable/ic_next" />
+                </LinearLayout>
+
+                <!-- Dưới: nguồn, chất lượng, âm thanh, tỉ lệ, toàn màn hình -->
+                <LinearLayout
+                    android:id="@+id/bottomBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:background="@drawable/scrim_bottom"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingTop="24dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="8dp">
+
+                    <HorizontalScrollView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnSource"
+                                style="@style/SongTV.Ctrl"
+                                android:drawableStart="@drawable/ic_source"
+                                android:text="Nguồn 1/1" />
+
+                            <TextView
+                                android:id="@+id/btnQuality"
+                                style="@style/SongTV.Ctrl"
+                                android:drawableStart="@drawable/ic_hd"
+                                android:text="Tự động" />
+
+                            <TextView
+                                android:id="@+id/btnAudio"
+                                style="@style/SongTV.Ctrl"
+                                android:drawableStart="@drawable/ic_audio"
+                                android:text="Âm thanh"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/btnAspect"
+                                style="@style/SongTV.Ctrl"
+                                android:drawableStart="@drawable/ic_aspect"
+                                android:text="Vừa khung" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <ImageButton
+                        android:id="@+id/btnFull"
+                        style="@style/SongTV.IconBtn"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="Toàn màn hình"
+                        android:src="@drawable/ic_fullscreen" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Báo âm lượng / độ sáng khi vuốt -->
+            <TextView
+                android:id="@+id/gestureHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_hint"
+                android:drawablePadding="8dp"
+                android:drawableTint="@android:color/white"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="10dp"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- Báo lỗi -->
+        <LinearLayout
+            android:id="@+id/errorBox"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#E6000000"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:visibility="gone">
 
             <TextView
-                android:id="@+id/title"
+                android:id="@+id/errorText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxWidth="420dp"
+                android:textColor="@color/chalk_100"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/errRetry"
+                    style="@style/SongTV.Ctrl"
+                    android:drawableStart="@drawable/ic_refresh"
+                    android:text="Thử lại" />
+
+                <TextView
+                    android:id="@+id/errSource"
+                    style="@style/SongTV.Ctrl"
+                    android:drawableStart="@drawable/ic_source"
+                    android:text="Chọn nguồn" />
+
+                <TextView
+                    android:id="@+id/errOpen"
+                    style="@style/SongTV.Ctrl"
+                    android:layout_marginEnd="0dp"
+                    android:drawableStart="@drawable/ic_open"
+                    android:text="Mở app khác" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/errBack"
+                style="@style/SongTV.Ctrl"
+                android:layout_marginTop="10dp"
+                android:layout_marginEnd="0dp"
+                android:drawableStart="@drawable/ic_back"
+                android:text="Quay lại" />
+        </LinearLayout>
+
+        <!-- Danh sách kênh khi xem toàn màn hình -->
+        <LinearLayout
+            android:id="@+id/sidePanel"
+            android:layout_width="320dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/bg_panel"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/sideTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
+                android:padding="14dp"
+                android:text="Danh sách kênh"
                 android:textColor="@color/chalk_100"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/sub"
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/sideList"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/chalk_300"
-                android:textSize="11sp" />
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="12dp" />
         </LinearLayout>
+    </FrameLayout>
 
-        <ImageButton
-            android:id="@+id/btnMode"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_view"
-            android:contentDescription="Đổi trình phát"
-            android:tint="@color/chalk_100" />
-    </LinearLayout>
-
+    <!-- Màn hình dọc: thông tin + danh sách kênh -->
     <LinearLayout
+        android:id="@+id/below"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_margin="24dp"
-        android:gravity="center"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/ink_950"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/errorText"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textColor="@color/chalk_300"
-            android:textSize="14sp"
-            android:visibility="gone" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/infoTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/chalk_100"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/infoMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/chalk_300"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/infoFav"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_ctrl_round"
+                android:contentDescription="Yêu thích"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_heart_outline"
+                app:tint="@color/gold_500" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/btnOpen"
-            android:layout_width="wrap_content"
+            android:id="@+id/queueTitle"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_chip_on"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="Mở bằng ứng dụng khác"
-            android:textColor="@color/ink_950"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="6dp"
+            android:textColor="@color/chalk_400"
+            android:textSize="12.5sp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/queueList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="16dp" />
     </LinearLayout>
-</FrameLayout>
+</LinearLayout>

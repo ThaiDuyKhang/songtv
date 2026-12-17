@@ -1,298 +1,984 @@
 package vn.songtv.app
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
+import android.provider.Settings
+import android.util.Rational
+import android.view.GestureDetector
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.OrientationEventListener
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
+/**
+ * Trình phát: ExoPlayer (HLS/MP4), tự chuyển nguồn khi lỗi, dự phòng WebView + hls.js.
+ * Có chọn nguồn, chọn độ phân giải, âm thanh, tỉ lệ khung, toàn màn hình, cửa sổ nhỏ (PiP),
+ * kênh trước/sau, danh sách kênh, vuốt chỉnh âm lượng/độ sáng, điều khiển bằng remote TV.
+ */
+@OptIn(UnstableApi::class)
 class PlayerActivity : AppCompatActivity() {
-
-    private var player: ExoPlayer? = null
-    private var webView: WebView? = null
-    private lateinit var urls: List<String>
-    private var attempts: List<Pair<String, String>> = emptyList()
-    private var attemptIdx = 0
-    private var nativeFails = 0
-    private var usingWeb = false
-    private lateinit var errorText: TextView
-    private lateinit var btnOpen: TextView
-    private lateinit var playerView: PlayerView
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val watchdog = Runnable { onNativeFail("timeout") }
 
     companion object {
         private const val UA =
-            "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-        private const val REFERER = "https://songtv-k7m2.web.zaka.live/"
-        private const val NATIVE_WATCHDOG_MS = 9000L
-        private const val MAX_NATIVE_FAILS = 3
+            "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        private const val FIRST_FRAME_TIMEOUT = 12_000L
+        private const val HIDE_DELAY = 4_000L
+
+        fun start(ctx: Context) {
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }
     }
 
+    // ---- view ----
+    private lateinit var stage: FrameLayout
+    private lateinit var playerView: PlayerView
+    private lateinit var webHolder: FrameLayout
+    private lateinit var spinner: ProgressBar
+    private lateinit var statusText: TextView
+    private lateinit var touchLayer: FrameLayout
+    private lateinit var controls: View
+    private lateinit var titleView: TextView
+    private lateinit var subView: TextView
+    private lateinit var liveBadge: View
+    private lateinit var btnPlay: ImageButton
+    private lateinit var btnPrev: ImageButton
+    private lateinit var btnNext: ImageButton
+    private lateinit var btnFav: ImageButton
+    private lateinit var btnList: ImageButton
+    private lateinit var btnPip: ImageButton
+    private lateinit var btnFull: ImageButton
+    private lateinit var btnSource: TextView
+    private lateinit var btnQuality: TextView
+    private lateinit var btnAudio: TextView
+    private lateinit var btnAspect: TextView
+    private lateinit var gestureHint: TextView
+    private lateinit var errorBox: View
+    private lateinit var errorText: TextView
+    private lateinit var sidePanel: View
+    private lateinit var below: View
+    private lateinit var infoTitle: TextView
+    private lateinit var infoMeta: TextView
+    private lateinit var infoFav: ImageButton
+    private lateinit var queueTitle: TextView
+    private lateinit var queueAdapter: QueueAdapter
+    private lateinit var sideAdapter: QueueAdapter
+    private lateinit var queueList: RecyclerView
+    private lateinit var sideList: RecyclerView
+
+    // ---- trạng thái phát ----
+    private var player: ExoPlayer? = null
+    private var webView: WebView? = null
+    private var usingWeb = false
+    private lateinit var channel: Channel
+    private var streams: List<Stream> = emptyList()
+    private var streamIdx = 0
+    private var mimeTry = 0
+    private val failed = HashSet<Int>()
+    private var manualPick = false
+    private var resizeIdx = 0
+    private var lockedLandscape = false
+    private var unlockWhenPortrait = false
+    private var volAcc = -1f
+    private var brightAcc = -1f
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideControls = Runnable { setControls(false) }
+    private val hideHint = Runnable { gestureHint.visibility = View.GONE }
+    private val watchdog = Runnable { onStreamFail("hết thời gian chờ") }
+
+    private val isTv by lazy {
+        (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+    private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    private var orientationListener: OrientationEventListener? = null
+
+    private val resizeModes = listOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Vừa khung",
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Lấp đầy",
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Kéo giãn",
+    )
+
+    // ======================================================================
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Store.init(this)
         setContentView(R.layout.activity_player)
-
-        urls = intent.getStringArrayListExtra("urls") ?: arrayListOf()
-        findViewById<TextView>(R.id.title).text = intent.getStringExtra("name") ?: "SóngTV"
-        findViewById<TextView>(R.id.sub).text = intent.getStringExtra("sub") ?: ""
-        errorText = findViewById(R.id.errorText)
-        btnOpen = findViewById(R.id.btnOpen)
-        playerView = findViewById(R.id.player_view)
-
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
-
-        btnOpen.setOnClickListener {
-            val u = urls.getOrNull(attemptIdx.coerceIn(0, urls.lastIndex)) ?: urls.firstOrNull()
-            if (u != null) {
-                runCatching {
-                    startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(u)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        },
-                    )
-                }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        bindViews()
+        setupLists()
+        setupButtons()
+        setupGestures()
+        setupBack()
 
-        findViewById<ImageButton>(R.id.btnMode).setOnClickListener {
-            if (usingWeb) startNative(0) else startWebFallback()
-        }
-
-        if (urls.isEmpty()) {
-            showFinalError("Kênh này chưa có nguồn phát.")
+        if (PlayQueue.list.isEmpty()) {
+            finish()
             return
         }
-        attempts = buildAttempts(urls)
-        startNative(0)
-    }
-
-    /**
-     * Mỗi URL sinh ra các cách thử: m3u8/không rõ đuôi → HLS trước, rồi thử progressive.
-     * Bỏ qua .mpd (phần lớn là DRM, không phát được bằng player thường).
-     */
-    private fun buildAttempts(list: List<String>): List<Pair<String, String>> {
-        val out = ArrayList<Pair<String, String>>()
-        for (u in list) {
-            val low = u.lowercase()
-            when {
-                low.contains(".mpd") -> {
-                    // DASH gần như luôn kèm DRM, bỏ qua
-                }
-                low.contains(".m3u8") || (!low.contains(".mp4") && !low.contains(".ts") && !low.contains(".webm")) -> {
-                    out.add(u to MimeTypes.APPLICATION_M3U8)
-                    out.add(u to MimeTypes.VIDEO_MP4)
-                }
-                else -> {
-                    out.add(u to MimeTypes.VIDEO_MP4)
-                }
-            }
+        if (!isTv && Store.startFullscreen) {
+            lockedLandscape = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        return out
+        applyLayout()
+        loadChannel(PlayQueue.index)
     }
 
-    private fun dataSourceFactory(): DefaultHttpDataSource.Factory =
-        DefaultHttpDataSource.Factory()
-            .setUserAgent(UA)
-            .setDefaultRequestProperties(
-                mapOf(
-                    "User-Agent" to UA,
-                    "Accept" to "*/*",
-                    "Referer" to REFERER,
-                ),
-            )
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Đang mở (ví dụ ở cửa sổ nhỏ) mà chọn kênh khác từ màn hình chính
+        queueAdapter.items = PlayQueue.list
+        sideAdapter.items = PlayQueue.list
+        loadChannel(PlayQueue.index)
+    }
 
-    private fun ensurePlayer(): ExoPlayer {
-        player?.let { return it }
-        val ds = dataSourceFactory()
-        val exo = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
-            .build()
-        exo.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                onNativeFail("err:${error.errorCodeName}")
-            }
+    private fun bindViews() {
+        stage = findViewById(R.id.stage)
+        playerView = findViewById(R.id.playerView)
+        webHolder = findViewById(R.id.webHolder)
+        spinner = findViewById(R.id.spinner)
+        statusText = findViewById(R.id.statusText)
+        touchLayer = findViewById(R.id.touchLayer)
+        controls = findViewById(R.id.controls)
+        titleView = findViewById(R.id.title)
+        subView = findViewById(R.id.sub)
+        liveBadge = findViewById(R.id.liveBadge)
+        btnPlay = findViewById(R.id.btnPlay)
+        btnPrev = findViewById(R.id.btnPrev)
+        btnNext = findViewById(R.id.btnNext)
+        btnFav = findViewById(R.id.btnFav)
+        btnList = findViewById(R.id.btnList)
+        btnPip = findViewById(R.id.btnPip)
+        btnFull = findViewById(R.id.btnFull)
+        btnSource = findViewById(R.id.btnSource)
+        btnQuality = findViewById(R.id.btnQuality)
+        btnAudio = findViewById(R.id.btnAudio)
+        btnAspect = findViewById(R.id.btnAspect)
+        gestureHint = findViewById(R.id.gestureHint)
+        errorBox = findViewById(R.id.errorBox)
+        errorText = findViewById(R.id.errorText)
+        sidePanel = findViewById(R.id.sidePanel)
+        below = findViewById(R.id.below)
+        infoTitle = findViewById(R.id.infoTitle)
+        infoMeta = findViewById(R.id.infoMeta)
+        infoFav = findViewById(R.id.infoFav)
+        queueTitle = findViewById(R.id.queueTitle)
+        queueList = findViewById(R.id.queueList)
+        sideList = findViewById(R.id.sideList)
+    }
 
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    handler.removeCallbacks(watchdog)
-                    errorText.visibility = View.GONE
-                }
-                if (state == Player.STATE_ENDED) {
-                    onNativeFail("ended")
+    private fun setupLists() {
+        queueAdapter = QueueAdapter { loadChannel(it) }
+        sideAdapter = QueueAdapter {
+            loadChannel(it)
+            sidePanel.visibility = View.GONE
+        }
+        queueList.layoutManager = LinearLayoutManager(this)
+        queueList.adapter = queueAdapter
+        sideList.layoutManager = LinearLayoutManager(this)
+        sideList.adapter = sideAdapter
+        queueAdapter.items = PlayQueue.list
+        sideAdapter.items = PlayQueue.list
+    }
+
+    private fun setupButtons() {
+        findViewById<View>(R.id.btnBack).setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        btnPlay.setOnClickListener { togglePlay(); scheduleHide() }
+        btnPrev.setOnClickListener { stepChannel(-1) }
+        btnNext.setOnClickListener { stepChannel(1) }
+        btnFav.setOnClickListener { toggleFav() }
+        infoFav.setOnClickListener { toggleFav() }
+        btnList.setOnClickListener { toggleSidePanel() }
+        btnPip.setOnClickListener { enterPip() }
+        btnFull.setOnClickListener { toggleFullscreen() }
+        btnSource.setOnClickListener { showSources() }
+        btnQuality.setOnClickListener { showQuality() }
+        btnAudio.setOnClickListener { showAudio() }
+        btnAspect.setOnClickListener { cycleAspect() }
+        findViewById<View>(R.id.errRetry).setOnClickListener { restart() }
+        findViewById<View>(R.id.errSource).setOnClickListener { showSources() }
+        findViewById<View>(R.id.errOpen).setOnClickListener { openExternal() }
+        findViewById<View>(R.id.errBack).setOnClickListener { finish() }
+
+        if (isTv) btnFull.visibility = View.GONE
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isTv ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) btnPip.visibility = View.GONE
+
+        // Mỗi lần thao tác trên bảng điều khiển thì đếm lại thời gian tự ẩn
+        listOf<View>(btnPlay, btnPrev, btnNext, btnFav, btnList, btnSource, btnQuality, btnAudio, btnAspect, btnFull)
+            .forEach { v -> v.setOnFocusChangeListener { _, has -> if (has) scheduleHide() } }
+    }
+
+    private fun setupBack() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    sidePanel.visibility == View.VISIBLE -> sidePanel.visibility = View.GONE
+                    isTv && controls.visibility == View.VISIBLE && errorBox.visibility != View.VISIBLE -> setControls(false)
+                    !isTv && lockedLandscape && !Store.startFullscreen -> toggleFullscreen()
+                    else -> finish()
                 }
             }
         })
-        player = exo
-        playerView.visibility = View.VISIBLE
-        playerView.player = exo
-        return exo
     }
 
-    private fun startNative(i: Int) {
-        usingWeb = false
-        webView?.let {
-            it.loadUrl("about:blank")
-            (it.parent as? ViewGroup)?.removeView(it)
+    // ======================================================================
+    // Kênh & nguồn
+    // ======================================================================
+    private fun loadChannel(index: Int) {
+        val list = PlayQueue.list
+        if (list.isEmpty()) return
+        val i = ((index % list.size) + list.size) % list.size
+        PlayQueue.index = i
+        channel = list[i]
+        streams = channel.ordered(Store.goodUrl(channel.id)).filterNot { it.url.contains(".mpd", true) }
+            .ifEmpty { channel.streams }
+        failed.clear()
+        manualPick = false
+        Store.addRecent(channel)
+
+        titleView.text = channel.name
+        val meta = listOfNotNull(
+            if (channel.custom) null else "${Labels.flag(channel.country)} ${Labels.country(channel.country)}",
+            channel.groups.firstOrNull()?.let { if (channel.custom) it else Labels.category(it) },
+            "${channel.streams.size} nguồn",
+        ).joinToString(" · ")
+        subView.text = meta
+        infoTitle.text = channel.name
+        infoMeta.text = meta
+        queueTitle.text = "${PlayQueue.title.ifBlank { "Danh sách" }} · ${list.size} kênh"
+        findViewById<TextView>(R.id.sideTitle).text = queueTitle.text
+        updateFav()
+        btnPrev.isEnabled = list.size > 1
+        btnNext.isEnabled = list.size > 1
+        btnPrev.alpha = if (list.size > 1) 1f else 0.35f
+        btnNext.alpha = btnPrev.alpha
+
+        queueAdapter.current = i
+        sideAdapter.current = i
+        queueList.scrollToPosition(i)
+        sideList.scrollToPosition(i)
+
+        playStream(0)
+        setControls(true)
+    }
+
+    private fun stepChannel(d: Int) {
+        if (PlayQueue.list.size < 2) return
+        loadChannel(PlayQueue.index + d)
+        toast("${PlayQueue.index + 1}/${PlayQueue.list.size} · ${channel.name}")
+    }
+
+    /** Các cách thử cho một nguồn: HLS trước, rồi để ExoPlayer tự nhận dạng. */
+    private fun mimesFor(s: Stream): List<String?> {
+        val low = s.url.lowercase()
+        return when {
+            low.contains(".m3u8") -> listOf(MimeTypes.APPLICATION_M3U8, null)
+            low.contains(".mp4") || low.contains(".ts") || low.contains(".webm") || low.contains(".mkv") -> listOf(null)
+            else -> listOf(MimeTypes.APPLICATION_M3U8, null)
         }
-        webView = null
-        errorText.visibility = View.GONE
-        btnOpen.visibility = View.GONE
-        nativeFails = 0
-        attemptIdx = i
-        playAttempt()
     }
 
-    private fun playAttempt() {
-        if (attemptIdx >= attempts.size) {
-            startWebFallback()
+    private fun playStream(i: Int) {
+        if (streams.isEmpty()) {
+            showError("Kênh này chưa có nguồn phát.")
             return
         }
-        val exo = ensurePlayer()
-        val (url, mime) = attempts[attemptIdx]
-        handler.removeCallbacks(watchdog)
-        errorText.visibility = View.GONE
-        val item = MediaItem.Builder().setUri(url).setMimeType(mime).build()
-        exo.setMediaItem(item)
-        exo.prepare()
-        exo.playWhenReady = true
-        handler.postDelayed(watchdog, NATIVE_WATCHDOG_MS)
+        leaveWeb()
+        streamIdx = i.coerceIn(0, streams.lastIndex)
+        mimeTry = 0
+        errorBox.visibility = View.GONE
+        playCurrent()
     }
 
-    private fun onNativeFail(reason: String) {
+    private fun playCurrent() {
+        val exo = ensurePlayer()
+        val s = streams[streamIdx]
+        val mime = mimesFor(s).getOrNull(mimeTry)
+        handler.removeCallbacks(watchdog)
+        spinner.visibility = View.VISIBLE
+        statusText.text = "Đang mở nguồn ${streamIdx + 1}/${streams.size}…"
+        updateSourceLabel()
+        btnQuality.text = "Tự động"
+        btnAudio.visibility = View.GONE
+
+        val headers = HashMap<String, String>()
+        if (s.referer.isNotBlank()) {
+            headers["Referer"] = s.referer
+            runCatching { Uri.parse(s.referer) }.getOrNull()?.let { u ->
+                if (u.scheme != null && u.host != null) headers["Origin"] = "${u.scheme}://${u.host}"
+            }
+        }
+        val ds = DefaultHttpDataSource.Factory()
+            .setUserAgent(s.userAgent.ifBlank { UA })
+            .setDefaultRequestProperties(headers)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+        val item = MediaItem.Builder().setUri(s.url).apply { if (mime != null) setMimeType(mime) }.build()
+        val source = DefaultMediaSourceFactory(ds).createMediaSource(item)
+        exo.setMediaSource(source)
+        exo.prepare()
+        exo.playWhenReady = true
+        handler.postDelayed(watchdog, FIRST_FRAME_TIMEOUT)
+    }
+
+    private fun onStreamFail(reason: String) {
         if (usingWeb) return
         handler.removeCallbacks(watchdog)
         player?.stop()
-        nativeFails++
-        attemptIdx++
-        if (nativeFails <= MAX_NATIVE_FAILS && attemptIdx < attempts.size) {
-            playAttempt()
-        } else {
-            startWebFallback()
+        if (mimeTry + 1 < mimesFor(streams[streamIdx]).size) {
+            mimeTry++
+            playCurrent()
+            return
+        }
+        failed.add(streamIdx)
+        val next = (1 until streams.size).map { (streamIdx + it) % streams.size }.firstOrNull { it !in failed }
+        when {
+            manualPick && !Store.autoNext -> showError("Nguồn ${streamIdx + 1} không phát được ($reason).")
+            next != null && Store.autoNext -> {
+                toast("Nguồn ${streamIdx + 1} lỗi → thử nguồn ${next + 1}")
+                streamIdx = next
+                mimeTry = 0
+                playCurrent()
+            }
+            next != null -> showError("Nguồn ${streamIdx + 1} không phát được ($reason).\nChọn nguồn khác để thử.")
+            else -> startWeb() // đã thử hết bằng ExoPlayer → thử trình phát web
         }
     }
 
-    // ---------- Fallback: WebView + hls.js (giống hệt trình phát trên web) ----------
+    private fun restart() {
+        failed.clear()
+        manualPick = false
+        playStream(0)
+    }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun startWebFallback() {
+    // ---------------------------------------------------------------- ExoPlayer
+    private fun ensurePlayer(): ExoPlayer {
+        player?.let { return it }
+        val exo = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        applyQualityCap(exo)
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_BUFFERING -> spinner.visibility = View.VISIBLE
+                    Player.STATE_READY -> onReady()
+                    Player.STATE_ENDED -> onStreamFail("luồng đã kết thúc")
+                    else -> Unit
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    exo.seekToDefaultPosition()
+                    exo.prepare()
+                    return
+                }
+                onStreamFail(error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' '))
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                btnPlay.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+                if (isPlaying) scheduleHide()
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val audios = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }
+                btnAudio.visibility = if (audios > 1) View.VISIBLE else View.GONE
+                updateQualityLabel()
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) = updateQualityLabel()
+        })
+        player = exo
+        playerView.player = exo
+        playerView.visibility = View.VISIBLE
+        return exo
+    }
+
+    private fun onReady() {
+        handler.removeCallbacks(watchdog)
+        spinner.visibility = View.GONE
+        statusText.text = ""
+        errorBox.visibility = View.GONE
+        Store.setGoodUrl(channel.id, streams[streamIdx].url)
+        liveBadge.visibility = if (player?.isCurrentMediaItemLive == true || player?.duration == C.TIME_UNSET) View.VISIBLE else View.GONE
+        updateQualityLabel()
+    }
+
+    private fun applyQualityCap(exo: ExoPlayer) {
+        val h = Store.maxHeight
+        val b = exo.trackSelectionParameters.buildUpon()
+        if (h > 0) b.setMaxVideoSize(Int.MAX_VALUE, h) else b.clearVideoSizeConstraints()
+        exo.trackSelectionParameters = b.build()
+    }
+
+    private fun updateSourceLabel() {
+        val q = streams.getOrNull(streamIdx)?.quality?.takeIf { it.isNotBlank() }
+        btnSource.text = "Nguồn ${streamIdx + 1}/${streams.size}" + (q?.let { " · $it" } ?: "")
+    }
+
+    private fun updateQualityLabel() {
+        val exo = player ?: return
+        val h = exo.videoFormat?.height ?: 0
+        val manual = exo.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }
+        btnQuality.text = when {
+            usingWeb -> "Tự động"
+            h <= 0 -> "Tự động"
+            manual -> "${h}p"
+            else -> "Tự động · ${h}p"
+        }
+    }
+
+    // ---------------------------------------------------------------- WebView dự phòng
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    private fun startWeb() {
         if (usingWeb) return
         usingWeb = true
         handler.removeCallbacks(watchdog)
-        player?.let {
-            it.stop()
-            playerView.player = null
-        }
+        player?.stop()
         playerView.visibility = View.GONE
-        errorText.visibility = View.GONE
-        btnOpen.visibility = View.GONE
+        spinner.visibility = View.VISIBLE
+        statusText.text = "Thử trình phát dự phòng…"
+        btnQuality.text = "Tự động"
 
         val wv = WebView(this)
         wv.setBackgroundColor(android.graphics.Color.BLACK)
-        val lp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-        )
-        lp.gravity = Gravity.CENTER
-        wv.layoutParams = lp
-        val root = findViewById<FrameLayout>(android.R.id.content).getChildAt(0) as FrameLayout
-        root.addView(wv, 0)
-
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            allowFileAccess = true
+            userAgentString = UA
         }
         wv.webChromeClient = WebChromeClient()
-        wv.webViewClient = WebViewClient()
-        wv.addJavascriptInterface(object : Any() {
-            @android.webkit.JavascriptInterface
-            fun onAllFailed() {
-                onWebAllFailed()
+        wv.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun onAllFailed() = runOnUiThread {
+                showError("Không phát được ${channel.name}.\nĐã thử ${streams.size} nguồn — nguồn có thể đang tắt hoặc chặn mạng của bạn.")
+            }
+
+            @JavascriptInterface
+            fun onPlaying(i: Int) = runOnUiThread {
+                spinner.visibility = View.GONE
+                statusText.text = ""
+                if (i in streams.indices) {
+                    streamIdx = i
+                    updateSourceLabel()
+                    Store.setGoodUrl(channel.id, streams[i].url)
+                }
+                scheduleHide()
             }
         }, "SongTV")
-        webView = wv
-
-        wv.loadUrl("file:///android_asset/player.html")
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
                 val arr = org.json.JSONArray()
-                urls.forEach { arr.put(it) }
+                streams.forEach { arr.put(it.url) }
                 wv.evaluateJavascript("startPlayback($arr)", null)
             }
         }
+        webHolder.removeAllViews()
+        webHolder.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webHolder.visibility = View.VISIBLE
+        webView = wv
+        wv.loadUrl("file:///android_asset/player.html")
     }
 
-    private fun showFinalError(msg: String) {
-        errorText.visibility = View.VISIBLE
-        errorText.text = msg
-        btnOpen.visibility = View.VISIBLE
+    private fun leaveWeb() {
+        if (!usingWeb && webView == null) return
+        usingWeb = false
+        webView?.let {
+            it.loadUrl("about:blank")
+            webHolder.removeView(it)
+            it.destroy()
+        }
+        webView = null
+        webHolder.visibility = View.GONE
+        playerView.visibility = View.VISIBLE
     }
 
-    /** WebView gọi về khi đã thử hết nguồn mà không phát được. */
-    fun onWebAllFailed() {
-        runOnUiThread {
-            showFinalError("Không phát được kênh này.\nĐã thử ${urls.size} nguồn — có thể nguồn đang chết hoặc bị chặn mạng.\nBấm \"Mở bằng ứng dụng khác\" để thử VLC.")
+    // ======================================================================
+    // Hộp thoại chọn nguồn / chất lượng / âm thanh
+    // ======================================================================
+    private fun showSources() {
+        if (streams.isEmpty()) return
+        val labels = streams.mapIndexed { i, s ->
+            val host = runCatching { Uri.parse(s.url).host }.getOrNull() ?: ""
+            val mark = when {
+                i == streamIdx && errorBox.visibility != View.VISIBLE -> "▶ "
+                i in failed -> "✕ "
+                else -> ""
+            }
+            val type = when {
+                s.url.contains(".m3u8", true) -> "HLS"
+                s.url.contains(".mp4", true) -> "MP4"
+                else -> "Luồng"
+            }
+            "${mark}Nguồn ${i + 1} · ${s.quality.ifBlank { type }} · $host"
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Chọn nguồn phát (${streams.size})")
+            .setSingleChoiceItems(labels, streamIdx) { d, which ->
+                d.dismiss()
+                failed.remove(which)
+                manualPick = true
+                playStream(which)
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private data class TrackOpt(val label: String, val group: Tracks.Group?, val track: Int, val height: Int)
+
+    private fun showQuality() {
+        val exo = player
+        if (exo == null || usingWeb) {
+            toast("Nguồn này đang phát bằng trình dự phòng, không chọn được độ phân giải")
+            return
+        }
+        val seen = HashSet<Int>()
+        val opts = mutableListOf<TrackOpt>()
+        for (g in exo.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_VIDEO) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                if (f.height <= 0 || !seen.add(f.height)) continue
+                val br = if (f.bitrate > 0) " · %.1f Mbps".format(f.bitrate / 1_000_000f) else ""
+                opts.add(TrackOpt("${f.height}p$br", g, i, f.height))
+            }
+        }
+        if (opts.isEmpty()) {
+            toast("Nguồn này chỉ có một độ phân giải")
+            return
+        }
+        opts.sortByDescending { it.height }
+        opts.add(0, TrackOpt("Tự động (theo tốc độ mạng)", null, -1, 0))
+        val manual = exo.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_VIDEO }
+        val cur = exo.videoFormat?.height ?: 0
+        val checked = if (!manual) 0 else opts.indexOfFirst { it.height == cur }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Độ phân giải")
+            .setSingleChoiceItems(opts.map { it.label }.toTypedArray(), checked) { d, which ->
+                d.dismiss()
+                val o = opts[which]
+                val b = exo.trackSelectionParameters.buildUpon()
+                if (o.group == null) b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                else b.setOverrideForType(TrackSelectionOverride(o.group.mediaTrackGroup, o.track))
+                exo.trackSelectionParameters = b.build()
+                updateQualityLabel()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showAudio() {
+        val exo = player ?: return
+        val opts = mutableListOf<TrackOpt>()
+        for (g in exo.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                val name = f.label ?: f.language?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("vi")) }
+                    ?: "Âm thanh ${opts.size + 1}"
+                opts.add(TrackOpt(name, g, i, 0))
+            }
+        }
+        if (opts.size < 2) return
+        val checked = opts.indexOfFirst { it.group?.isTrackSelected(it.track) == true }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Âm thanh")
+            .setSingleChoiceItems(opts.map { it.label }.toTypedArray(), checked) { d, which ->
+                d.dismiss()
+                val o = opts[which]
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(o.group!!.mediaTrackGroup, o.track))
+                    .build()
+            }
+            .show()
+    }
+
+    private fun cycleAspect() {
+        resizeIdx = (resizeIdx + 1) % resizeModes.size
+        val (mode, label) = resizeModes[resizeIdx]
+        playerView.resizeMode = mode
+        btnAspect.text = label
+        scheduleHide()
+    }
+
+    // ======================================================================
+    // Điều khiển
+    // ======================================================================
+    private fun togglePlay() {
+        if (usingWeb) {
+            webView?.evaluateJavascript("togglePlay()") { r ->
+                btnPlay.setImageResource(if (r?.contains("pause") == true) R.drawable.ic_play else R.drawable.ic_pause)
+            }
+            return
+        }
+        val exo = player ?: return
+        if (exo.isPlaying) exo.pause() else {
+            if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
+            if (exo.isCurrentMediaItemLive) exo.seekToDefaultPosition()
+            exo.play()
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        player?.pause()
-        webView?.onPause()
+    private fun toggleFav() {
+        val on = Store.toggleFav(channel)
+        updateFav()
+        toast(if (on) "Đã thêm vào yêu thích" else "Đã bỏ yêu thích")
     }
 
-    override fun onResume() {
-        super.onResume()
+    private fun updateFav() {
+        val on = Store.isFav(channel.id)
+        val icon = if (on) R.drawable.ic_heart else R.drawable.ic_heart_outline
+        btnFav.setImageResource(icon)
+        infoFav.setImageResource(icon)
+    }
+
+    private fun toggleSidePanel() {
+        val show = sidePanel.visibility != View.VISIBLE
+        sidePanel.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            setControls(false)
+            sideList.scrollToPosition(PlayQueue.index)
+            sideList.post { sideList.findViewHolderForAdapterPosition(PlayQueue.index)?.itemView?.requestFocus() }
+        }
+    }
+
+    private fun openExternal() {
+        val s = streams.getOrNull(streamIdx) ?: return
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(s.url), "video/*")
+            .putExtra("title", channel.name)
+        runCatching { startActivity(Intent.createChooser(intent, "Mở bằng ứng dụng khác (VLC, MX Player…)")) }
+            .onFailure { toast("Không có ứng dụng nào mở được link này") }
+    }
+
+    private fun showError(msg: String) {
+        handler.removeCallbacks(watchdog)
+        spinner.visibility = View.GONE
+        statusText.text = ""
+        errorText.text = msg
+        errorBox.visibility = View.VISIBLE
+        setControls(false)
+        errorBox.post { findViewById<View>(R.id.errRetry).requestFocus() }
+    }
+
+    private fun setControls(show: Boolean) {
+        handler.removeCallbacks(hideControls)
+        if (show) {
+            if (controls.visibility != View.VISIBLE) {
+                controls.alpha = 0f
+                controls.visibility = View.VISIBLE
+                controls.animate().alpha(1f).setDuration(160).start()
+            }
+            scheduleHide()
+        } else if (controls.visibility == View.VISIBLE) {
+            controls.animate().alpha(0f).setDuration(200).withEndAction {
+                controls.visibility = View.GONE
+                if (isFull()) hideSystemBars(true)
+            }.start()
+        }
+    }
+
+    private fun scheduleHide() {
+        handler.removeCallbacks(hideControls)
+        val playing = player?.isPlaying == true || usingWeb
+        if (playing) handler.postDelayed(hideControls, HIDE_DELAY)
+    }
+
+    // ======================================================================
+    // Toàn màn hình / xoay / PiP
+    // ======================================================================
+    private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private fun isFull() = isTv || isLandscape()
+
+    private fun toggleFullscreen() {
+        if (isTv) return
+        if (isFull()) {
+            lockedLandscape = false
+            unlockWhenPortrait = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            startOrientationWatch()
+        } else {
+            lockedLandscape = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    /** Sau khi thoát toàn màn hình: khi người dùng cầm máy dọc lại thì mở khoá xoay tự động. */
+    private fun startOrientationWatch() {
+        if (orientationListener == null) {
+            orientationListener = object : OrientationEventListener(this) {
+                override fun onOrientationChanged(angle: Int) {
+                    if (angle == ORIENTATION_UNKNOWN || !unlockWhenPortrait) return
+                    if (angle < 20 || angle > 340) {
+                        unlockWhenPortrait = false
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        disable()
+                    }
+                }
+            }
+        }
+        orientationListener?.enable()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyLayout()
+    }
+
+    private fun applyLayout() {
+        val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        val full = isFull() || pip
+        val lp = stage.layoutParams as LinearLayout.LayoutParams
+        if (full) {
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.weight = 1f
+            below.visibility = View.GONE
+        } else {
+            val w = resources.displayMetrics.widthPixels
+            lp.height = (w * 9f / 16f).roundToInt()
+            lp.weight = 0f
+            below.visibility = View.VISIBLE
+            sidePanel.visibility = View.GONE
+        }
+        stage.layoutParams = lp
+        btnFull.setImageResource(if (full) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
+        btnList.visibility = if (full && PlayQueue.list.size > 1) View.VISIBLE else View.GONE
+        hideSystemBars(full)
+        if (pip) {
+            controls.visibility = View.GONE
+            errorBox.visibility = View.GONE
+        }
+    }
+
+    private fun hideSystemBars(hide: Boolean) {
+        WindowCompat.setDecorFitsSystemWindows(window, !hide)
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        if (hide) {
+            c.hide(WindowInsetsCompat.Type.systemBars())
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val size = player?.videoSize
+        val ratio = if (size != null && size.width > 0 && size.height > 0) {
+            Rational(size.width, size.height).let {
+                // Android chỉ nhận tỉ lệ trong khoảng 1:2.39 – 2.39:1
+                val v = it.toFloat()
+                if (v > 2.39f || v < 0.42f) Rational(16, 9) else it
+            }
+        } else Rational(16, 9)
+        runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(ratio).build()) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Store.autoPip && !isTv && (player?.isPlaying == true || usingWeb) &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        applyLayout()
+    }
+
+    // ======================================================================
+    // Cử chỉ: chạm = hiện/ẩn, chạm 2 lần = toàn màn hình, vuốt dọc = âm lượng / độ sáng
+    // ======================================================================
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupGestures() {
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean {
+                volAcc = -1f
+                brightAcc = -1f
+                return true
+            }
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (sidePanel.visibility == View.VISIBLE) sidePanel.visibility = View.GONE
+                else setControls(controls.visibility != View.VISIBLE)
+                return true
+            }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                toggleFullscreen()
+                return true
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                val start = e1 ?: return false
+                if (abs(e2.y - start.y) < abs(e2.x - start.x) * 1.2f) return false
+                // tránh vùng mép trên/dưới (vuốt mở thanh hệ thống)
+                if (start.y < touchLayer.height * 0.08f || start.y > touchLayer.height * 0.92f) return false
+                val delta = distanceY / touchLayer.height.coerceAtLeast(1)
+                if (start.x > touchLayer.width / 2f) changeVolume(delta) else changeBrightness(delta)
+                return true
+            }
+        })
+        touchLayer.setOnTouchListener { _, ev -> detector.onTouchEvent(ev) }
+    }
+
+    private fun changeVolume(delta: Float) {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (volAcc < 0) volAcc = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        volAcc = (volAcc + delta * max * 1.6f).coerceIn(0f, max.toFloat())
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, volAcc.roundToInt(), 0)
+        showHint(R.drawable.ic_volume, "${(volAcc / max * 100).roundToInt()}%")
+    }
+
+    private fun changeBrightness(delta: Float) {
+        if (brightAcc < 0) {
+            val cur = window.attributes.screenBrightness
+            brightAcc = if (cur in 0f..1f) cur else runCatching {
+                Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+            }.getOrDefault(0.5f)
+        }
+        brightAcc = (brightAcc + delta * 1.4f).coerceIn(0.02f, 1f)
+        window.attributes = window.attributes.apply { screenBrightness = brightAcc }
+        showHint(R.drawable.ic_brightness, "${(brightAcc * 100).roundToInt()}%")
+    }
+
+    private fun showHint(icon: Int, text: String) {
+        gestureHint.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+        gestureHint.text = text
+        gestureHint.visibility = View.VISIBLE
+        handler.removeCallbacks(hideHint)
+        handler.postDelayed(hideHint, 900)
+    }
+
+    // ======================================================================
+    // Remote TV / bàn phím
+    // ======================================================================
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val idle = controls.visibility != View.VISIBLE && sidePanel.visibility != View.VISIBLE &&
+                errorBox.visibility != View.VISIBLE
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    togglePlay(); return true
+                }
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> { stepChannel(1); return true }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { stepChannel(-1); return true }
+                KeyEvent.KEYCODE_MENU -> { showSources(); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> if (idle) { stepChannel(-1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (idle) { stepChannel(1); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (idle) {
+                    if (isFull() && PlayQueue.list.size > 1 && event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) toggleSidePanel()
+                    else setControls(true)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (idle) {
+                    setControls(true)
+                    btnPlay.requestFocus()
+                    return true
+                }
+            }
+            if (controls.visibility == View.VISIBLE) scheduleHide()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // ======================================================================
+    override fun onStart() {
+        super.onStart()
         webView?.onResume()
+        player?.let {
+            if (it.playbackState != Player.STATE_IDLE) {
+                if (it.isCurrentMediaItemLive) it.seekToDefaultPosition()
+                it.playWhenReady = true
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!pip) {
+            player?.playWhenReady = false
+            webView?.onPause()
+        }
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(watchdog)
+        handler.removeCallbacksAndMessages(null)
+        orientationListener?.disable()
         player?.release()
         player = null
         webView?.destroy()
         webView = null
         super.onDestroy()
     }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

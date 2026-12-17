@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="4dp"
-    android:orientation="vertical">
+    android:padding="4dp">
 
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="@drawable/fg_focus"
         app:cardBackgroundColor="@color/ink_800"
         app:cardCornerRadius="12dp"
         app:cardElevation="0dp"
-        app:strokeColor="#14FFFFFF"
+        app:strokeColor="@color/line"
         app:strokeWidth="1dp">
 
         <LinearLayout
@@ -23,39 +26,47 @@
             <FrameLayout
                 android:id="@+id/tile"
                 android:layout_width="match_parent"
-                android:layout_height="82dp"
-                android:background="@drawable/bg_tile">
+                android:layout_height="78dp">
 
                 <TextView
                     android:id="@+id/initials"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:textColor="@color/chalk_100"
-                    android:textSize="19sp"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <ImageView
                     android:id="@+id/logo"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:contentDescription="@null" />
+                    android:padding="14dp"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
+                    android:id="@+id/favMark"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="6dp"
+                    android:src="@drawable/ic_heart"
+                    android:visibility="gone"
+                    app:tint="@color/gold_500" />
 
                 <TextView
                     android:id="@+id/badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="top|end"
+                    android:layout_gravity="bottom|end"
                     android:layout_margin="5dp"
                     android:background="@drawable/bg_badge"
                     android:paddingStart="5dp"
-                    android:paddingEnd="5dp"
                     android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
                     android:paddingBottom="1dp"
-                    android:textColor="@color/jade_500"
-                    android:textSize="9sp" />
+                    android:textColor="@color/chalk_200"
+                    android:textSize="9.5sp" />
             </FrameLayout>
 
             <TextView
@@ -65,10 +76,10 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:paddingStart="8dp"
+                android:paddingTop="6dp"
                 android:paddingEnd="8dp"
-                android:paddingTop="7dp"
                 android:textColor="@color/chalk_100"
-                android:textSize="12sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -79,9 +90,9 @@
                 android:maxLines="1"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
-                android:paddingBottom="8dp"
+                android:paddingBottom="7dp"
                 android:textColor="@color/chalk_400"
-                android:textSize="10sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
-</LinearLayout>
+</FrameLayout>

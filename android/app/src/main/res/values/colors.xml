@@ -4,10 +4,17 @@
     <color name="ink_900">#080C18</color>
     <color name="ink_800">#0B1020</color>
     <color name="ink_700">#121A2E</color>
+    <color name="ink_600">#1A2440</color>
+    <color name="ink_500">#26314F</color>
     <color name="gold_500">#F2B950</color>
     <color name="gold_400">#FFD07A</color>
     <color name="jade_500">#35D0BA</color>
+    <color name="red_500">#EF4444</color>
     <color name="chalk_100">#EEF2FB</color>
+    <color name="chalk_200">#C9D3E6</color>
     <color name="chalk_300">#93A1BA</color>
     <color name="chalk_400">#66738C</color>
+    <color name="line">#1AFFFFFF</color>
+    <color name="scrim_top">#D9000000</color>
+    <color name="scrim_mid">#00000000</color>
 </resources>

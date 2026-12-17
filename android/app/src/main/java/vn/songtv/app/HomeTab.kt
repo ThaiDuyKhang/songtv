@@ -1,0 +1,166 @@
+package vn.songtv.app
+
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.chip.ChipGroup
+import kotlinx.coroutines.launch
+
+/** Trang chủ: xem tiếp, yêu thích, nổi bật, Việt Nam, thể loại, quốc gia. */
+class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayout) {
+
+    private val container: LinearLayout = root.findViewById(R.id.homeSections)
+    private var recent: Section? = null
+    private var favs: Section? = null
+    private val rows = mutableListOf<ChannelAdapter>()
+
+    private class Section(val view: View, val adapter: ChannelAdapter, val count: TextView?)
+
+    init {
+        root.setColorSchemeResources(R.color.gold_500)
+        root.setProgressBackgroundColorSchemeResource(R.color.ink_700)
+        root.setOnRefreshListener { act.loadIndex(true) }
+    }
+
+    fun showOffline() {
+        root.isRefreshing = false
+        container.removeAllViews()
+        val tv = TextView(act)
+        tv.text = "Không tải được danh sách kênh.\nKiểm tra kết nối mạng rồi kéo xuống để thử lại.\n\nĐịa chỉ dữ liệu: ${Store.dataBase}\n(đổi trong Cài đặt)"
+        tv.gravity = Gravity.CENTER
+        tv.setTextColor(ContextCompat.getColor(act, R.color.chalk_300))
+        tv.setPadding(act.dp(28), act.dp(80), act.dp(28), act.dp(20))
+        container.addView(tv)
+        recent = null
+        favs = null
+        refreshPersonal()
+    }
+
+    fun build(idx: CatalogIndex) {
+        root.isRefreshing = false
+        container.removeAllViews()
+        rows.clear()
+
+        recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
+        favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
+
+        val featured = rowSection("Nổi bật — nhiều nguồn phát", null, null)
+        val vn = rowSection("${Labels.flag("VN")} Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
+
+        // Thể loại
+        header("Thể loại", null, null)
+        val cats = chipGroup()
+        idx.categories.filter { it.id != "xxx" || Store.showNsfw }.forEach { c ->
+            act.makeChip(cats, "${Labels.categoryIcon(c.id)} ${Labels.category(c.id)}", false) {
+                act.openBrowse(country = "ALL", category = c.id)
+            }.isCheckable = false
+        }
+
+        // Quốc gia
+        header("Quốc gia", "Tất cả ${idx.countries.size}") { act.openBrowse(country = "", category = "") }
+        val countries = chipGroup()
+        idx.countries.sortedByDescending { it.count }.take(18).forEach { c ->
+            act.makeChip(countries, "${c.flag.ifBlank { Labels.flag(c.code) }} ${Labels.country(c.code, c.name)}", false) {
+                act.openBrowse(country = c.code, category = "")
+            }.isCheckable = false
+        }
+
+        refreshPersonal()
+
+        act.lifecycleScope.launch {
+            val list = runCatching { Catalog.featured(act) }.getOrDefault(emptyList())
+            featured.adapter.submitList(act.visible(list).take(40))
+            featured.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        }
+        act.lifecycleScope.launch {
+            val list = runCatching { Catalog.country(act, "VN") }.getOrDefault(emptyList())
+            vn.adapter.submitList(act.visible(list).take(40))
+            vn.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    fun refreshPersonal() {
+        recent?.let {
+            val list = act.visible(Store.recent)
+            it.adapter.submitList(list)
+            it.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        }
+        favs?.let {
+            val list = act.visible(Store.favorites)
+            it.adapter.submitList(list)
+            it.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        }
+        rows.forEach { it.refreshFavMarks() }
+    }
+
+    // ---------- dựng giao diện ----------
+    private fun header(title: String, action: String?, onAction: (() -> Unit)?): LinearLayout {
+        val row = LinearLayout(act)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(act.dp(16), act.dp(18), act.dp(8), act.dp(6))
+
+        val tv = TextView(act)
+        tv.text = title
+        tv.textSize = 17f
+        tv.setTextColor(ContextCompat.getColor(act, R.color.chalk_100))
+        tv.paint.isFakeBoldText = true
+        row.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (action != null && onAction != null) {
+            val a = TextView(act)
+            a.text = "$action ›"
+            a.textSize = 13f
+            a.setTextColor(ContextCompat.getColor(act, R.color.gold_400))
+            a.setPadding(act.dp(10), act.dp(6), act.dp(10), act.dp(6))
+            a.setBackgroundResource(R.drawable.bg_row)
+            a.isFocusable = true
+            a.isClickable = true
+            a.setOnClickListener { onAction() }
+            row.addView(a)
+        }
+        container.addView(row)
+        return row
+    }
+
+    private fun rowSection(title: String, action: String?, onAction: (() -> Unit)?): Section {
+        val wrap = LinearLayout(act)
+        wrap.orientation = LinearLayout.VERTICAL
+        container.addView(wrap)
+
+        // header được thêm vào container rồi chuyển vào wrap
+        val head = header(title, action, onAction)
+        container.removeView(head)
+        wrap.addView(head)
+
+        val rv = RecyclerView(act)
+        rv.layoutManager = LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false)
+        rv.setPadding(act.dp(12), 0, act.dp(12), 0)
+        rv.clipToPadding = false
+        val adapter = ChannelAdapter(
+            row = true,
+            onClick = { ch, list -> act.play(ch, list, title) },
+            onLongClick = { act.toggleFav(it) },
+        )
+        rv.adapter = adapter
+        rows.add(adapter)
+        wrap.addView(rv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        wrap.visibility = View.GONE
+        return Section(wrap, adapter, null)
+    }
+
+    private fun chipGroup(): ChipGroup {
+        val g = ChipGroup(act)
+        g.chipSpacingHorizontal = act.dp(6)
+        g.chipSpacingVertical = act.dp(2)
+        g.setPadding(act.dp(16), 0, act.dp(16), 0)
+        container.addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        return g
+    }
+}
