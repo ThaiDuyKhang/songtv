@@ -57,7 +57,7 @@
     </style>
 
     <!-- Nút điều khiển trình phát: chữ + biểu tượng -->
-    <style name="SongTV.Ctrl">
+    <style name="SongTV.Ctrl" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">40dp</item>
         <item name="android:background">@drawable/bg_ctrl</item>
@@ -75,7 +75,7 @@
     </style>
 
     <!-- Nút tròn chỉ có biểu tượng -->
-    <style name="SongTV.IconBtn">
+    <style name="SongTV.IconBtn" parent="">
         <item name="android:layout_width">44dp</item>
         <item name="android:layout_height">44dp</item>
         <item name="android:padding">10dp</item>
@@ -85,7 +85,7 @@
         <item name="android:focusable">true</item>
     </style>
 
-    <style name="SongTV.Section">
+    <style name="SongTV.Section" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/chalk_100</item>
