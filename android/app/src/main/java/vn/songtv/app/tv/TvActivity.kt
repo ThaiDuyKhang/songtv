@@ -27,6 +27,8 @@ import vn.songtv.app.CatalogIndex
 import vn.songtv.app.Catalog
 import vn.songtv.app.Channel
 import vn.songtv.app.Labels
+import vn.songtv.app.Layout
+import vn.songtv.app.Bili
 import vn.songtv.app.PlayQueue
 import vn.songtv.app.PlayerActivity
 import vn.songtv.app.R
@@ -40,7 +42,7 @@ class TvData {
     var featured by mutableStateOf<List<Channel>>(emptyList())
     /** Hàng video Bilibili (đã có tiêu đề), hàng "kênh theo dõi" đứng đầu nếu đã đăng nhập. */
     var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
-    var biliUser by mutableStateOf<vn.songtv.app.Bili.User?>(null)
+    var biliUser by mutableStateOf<Bili.User?>(null)
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     var version by mutableIntStateOf(0)
@@ -60,7 +62,7 @@ class TvData {
         }
         val byCat = { id: String -> all.filter { id in it.groups }.sortedWith(compareByDescending<Channel> { it.country == "VN" }.thenByDescending { it.streams.size }) }
         // Thứ tự các khối do người dùng chọn (Cài đặt → Sắp xếp Trang chủ)
-        for (sec in vn.songtv.app.Layout.arrange("tvhome", vn.songtv.app.Layout.TV_HOME) { it.id }) when (sec.id) {
+        for (sec in Layout.arrange("tvhome", Layout.TV_HOME) { it.id }) when (sec.id) {
             "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
             "bili" -> bili.forEach { (t, l) -> add(t, l) }
             "recent" -> add("Xem tiếp", Store.recent)
@@ -123,20 +125,20 @@ class TvActivity : ComponentActivity() {
 
     /** Các hàng Bilibili: kênh theo dõi (khi đã đăng nhập) + trang chủ bilibili.tv. */
     fun loadBili() {
-        if (!vn.songtv.app.Bili.enabled) {
+        if (!Bili.enabled) {
             data.bili = emptyList()
             data.biliUser = null
             data.bump()
             return
         }
         lifecycleScope.launch {
-            val user = runCatching { vn.songtv.app.Bili.me() }.getOrNull()
+            val user = runCatching { Bili.me() }.getOrNull()
             data.biliUser = user
-            val feed = if (user != null) runCatching { vn.songtv.app.Bili.feed() }.getOrDefault(emptyList()) else emptyList()
-            val all = listOf(vn.songtv.app.Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) +
-                runCatching { vn.songtv.app.Bili.home() }.getOrDefault(emptyList())
+            val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
+            val all = listOf(Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) +
+                runCatching { Bili.home() }.getOrDefault(emptyList())
             // Thứ tự / ẩn hàng theo Cài đặt → Sắp xếp
-            data.bili = vn.songtv.app.Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
+            data.bili = Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
                 .map { "Bilibili · ${it.title}" to it.items }
             data.bump()
         }
@@ -177,8 +179,8 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
     val actions = remember {
         TvActions(
             play = { ch, list, title ->
-                if (vn.songtv.app.Bili.isBili(ch)) {
-                    vn.songtv.app.Bili.open(context as ComponentActivity, ch, list, title) {
+                if (Bili.isBili(ch)) {
+                    Bili.open(context as ComponentActivity, ch, list, title) {
                         Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                     }
                 } else {
@@ -235,7 +237,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
             }
         }
         SideRail(
-            items = remember(data.version) { vn.songtv.app.Layout.arrange("tvnav", NAV) { it.key } },
+            items = remember(data.version) { Layout.arrange("tvnav", NAV) { it.key } },
             selected = if (screen == "country") Keys.COUNTRIES else screen,
             requesters = requesters,
             onSelect = { screen = it.key },
