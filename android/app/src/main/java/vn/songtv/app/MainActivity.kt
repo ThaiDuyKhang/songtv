@@ -124,9 +124,16 @@ class MainActivity : AppCompatActivity() {
             toast("Kênh này chưa có nguồn phát")
             return
         }
+        if (Bili.isBili(ch)) {
+            Bili.open(this, ch, list, title) { toast(it) }
+            return
+        }
         PlayQueue.set(list, ch, title)
         PlayerActivity.start(this)
     }
+
+    /** Cầu nối / tài khoản Bilibili đổi → tải lại các hàng Bilibili ở Trang chủ. */
+    fun reloadBili() = home.loadBili()
 
     fun toggleFav(ch: Channel) {
         val on = Store.toggleFav(ch)

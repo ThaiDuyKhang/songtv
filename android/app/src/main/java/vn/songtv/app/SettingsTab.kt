@@ -11,6 +11,8 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /** Cài đặt: trình phát, nội dung, dữ liệu, phiên bản. */
 class SettingsTab(private val act: MainActivity, root: View) {
@@ -51,6 +53,43 @@ class SettingsTab(private val act: MainActivity, root: View) {
             act.loadIndex(true)
             act.toast("Đang tải lại danh sách kênh…")
         }
+
+        section("Bilibili")
+        row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt — bấm để nhập địa chỉ" }) {
+            BiliLogin.ask(act, "Cầu nối Bilibili", "Địa chỉ cầu nối (web/bilibili-bridge) giống ở Cài đặt của web. Nhập dấu - để tắt phần Bilibili.", "https://bili.tenmien.com", Store.biliBridge) { v ->
+                Store.biliBridge = if (v == "-") "" else v
+                build()
+                act.reloadBili()
+            }
+        }
+        val account = row("Tài khoản bilibili.tv", "Đang kiểm tra…", null)
+        if (Bili.enabled) {
+            act.lifecycleScope.launch {
+                val u = runCatching { Bili.me() }
+                val user = u.getOrNull()
+                account.sub.text = when {
+                    u.isFailure -> "Lỗi: ${u.exceptionOrNull()?.message}"
+                    user != null -> "${user.name} · bấm để đăng xuất"
+                    else -> "Chưa đăng nhập · bấm để đăng nhập (QR, cookie hoặc dùng chung phiên web)"
+                }
+                account.view.isClickable = true
+                account.view.isFocusable = true
+                account.view.setOnClickListener {
+                    if (user != null) {
+                        act.lifecycleScope.launch {
+                            runCatching { Bili.logout() }
+                            build()
+                            act.reloadBili()
+                        }
+                    } else {
+                        BiliLogin.show(act) {
+                            build()
+                            act.reloadBili()
+                        }
+                    }
+                }
+            }
+        } else account.sub.text = "Cần nhập cầu nối trước"
 
         section("Ứng dụng")
         row("Mở giao diện TV", "Giao diện điều khiển bằng remote, dùng cho TV / máy chiếu") {
@@ -126,15 +165,19 @@ class SettingsTab(private val act: MainActivity, root: View) {
         return r
     }
 
-    private fun row(title: String, sub: String, onClick: (() -> Unit)?) {
+    private class RowRef(val view: View, val sub: TextView)
+
+    private fun row(title: String, sub: String, onClick: (() -> Unit)?): RowRef {
         val r = baseRow()
-        r.addView(textBlock(title, sub), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val block = textBlock(title, sub)
+        r.addView(block, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (onClick != null) {
             r.isFocusable = true
             r.isClickable = true
             r.setOnClickListener { onClick() }
         }
         list.addView(r)
+        return RowRef(r, block.getChildAt(1) as TextView)
     }
 
     private fun toggle(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {

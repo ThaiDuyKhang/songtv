@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, Info, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
+import { Check, Copy, Info, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
 import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
-import { biliApi, type BiliUser } from '../lib/biliVideo'
+import { biliApi, getSid, type BiliUser } from '../lib/biliVideo'
 import { BiliLogin } from '../components/BiliLogin'
 
 function Card({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
@@ -116,6 +116,7 @@ export function Settings() {
             >
               <LogOut size={14} /> Đăng xuất
             </button>
+            <SidRow />
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
@@ -140,6 +141,31 @@ export function Settings() {
       </Card>
 
       {loginOpen && <BiliLogin site="tv" onClose={() => setLoginOpen(false)} onDone={(u) => setUser(u)} />}
+    </div>
+  )
+}
+
+/** Mã phiên với cầu nối — dán vào app Android (Cài đặt → Tài khoản bilibili.tv → Mã phiên từ web) để dùng chung đăng nhập. */
+function SidRow() {
+  const [copied, setCopied] = useState(false)
+  const sid = getSid()
+  return (
+    <div className="mt-2 w-full rounded-xl bg-white/[0.04] px-3 py-2.5">
+      <p className="text-[12px] text-chalk-400">Mã phiên (cho app Android) — dán vào app để dùng chung tài khoản này, không cần đăng nhập lại:</p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-chalk-100">{sid}</code>
+        <button
+          onClick={() => {
+            void navigator.clipboard?.writeText(sid).then(() => {
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1500)
+            })
+          }}
+          className="flex shrink-0 items-center gap-1 rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-[12px] text-chalk-200 hover:bg-white/[0.12]"
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Đã chép' : 'Chép'}
+        </button>
+      </div>
     </div>
   )
 }

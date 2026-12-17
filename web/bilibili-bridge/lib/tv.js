@@ -309,7 +309,10 @@ async function video(ctx) {
 
 /** Luồng phát đã chuẩn hoá: { duration, video[], audio[], locked[] } */
 async function play(ctx) {
-  const { aid, ep } = ctx.query
+  const { aid, season } = ctx.query
+  let { ep } = ctx.query
+  // Chỉ có mã phim (season) → lấy tập đầu tiên (app Android mở phim từ trang chủ)
+  if (!ep && !aid && /^\d+$/.test(season || '')) ep = (await video(ctx)).current
   const params = { qn: 112, type: 0, device: 'wap', tf: 0, fnval: 16, fnver: 0 }
   if (/^\d+$/.test(ep || '')) params.ep_id = ep
   else if (/^\d+$/.test(aid || '')) params.aid = aid

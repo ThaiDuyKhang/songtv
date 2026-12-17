@@ -38,6 +38,9 @@ class TvData {
     var all by mutableStateOf<List<Channel>>(emptyList())
     var vn by mutableStateOf<List<Channel>>(emptyList())
     var featured by mutableStateOf<List<Channel>>(emptyList())
+    /** Hàng video Bilibili (đã có tiêu đề), hàng "kênh theo dõi" đứng đầu nếu đã đăng nhập. */
+    var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
+    var biliUser by mutableStateOf<vn.songtv.app.Bili.User?>(null)
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     var version by mutableIntStateOf(0)
@@ -56,9 +59,11 @@ class TvData {
             if (v.isNotEmpty()) rows.add(title to v.take(40))
         }
         add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
+        bili.take(3).forEach { (t, l) -> add(t, l) }
         add("Xem tiếp", Store.recent)
         add("Yêu thích", Store.favorites)
         add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
+        bili.drop(3).forEach { (t, l) -> add(t, l) }
         val byCat = { id: String -> all.filter { id in it.groups }.sortedWith(compareByDescending<Channel> { it.country == "VN" }.thenByDescending { it.streams.size }) }
         for (id in listOf("news", "sports", "movies", "kids", "music", "entertainment", "documentary", "animation")) {
             add(Labels.category(id), byCat(id))
@@ -72,6 +77,7 @@ private object Keys {
     const val HOME = "home"
     const val VN = "vn"
     const val NEWS = "news"
+    const val BILI = "bili"
     const val SPORTS = "sports"
     const val MOVIES = "movies"
     const val KIDS = "kids"
@@ -85,6 +91,7 @@ private val NAV = listOf(
     NavItem(Keys.SEARCH, "Tìm kiếm", R.drawable.ic_search),
     NavItem(Keys.HOME, "Trang chủ", R.drawable.ic_home),
     NavItem(Keys.VN, "Việt Nam", R.drawable.ic_star),
+    NavItem(Keys.BILI, "Bilibili", R.drawable.ic_play),
     NavItem(Keys.NEWS, "Tin tức", R.drawable.ic_news),
     NavItem(Keys.SPORTS, "Thể thao", R.drawable.ic_sports),
     NavItem(Keys.MOVIES, "Phim", R.drawable.ic_movie),
@@ -103,12 +110,37 @@ class TvActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         load(false)
-        setContent { SongTvTheme { TvApp(data, ::load) } }
+        loadBili()
+        setContent { SongTvTheme { TvApp(data, ::load, ::loadBili) } }
     }
 
     override fun onResume() {
         super.onResume()
         data.bump() // quay về từ trình phát: cập nhật "Xem tiếp", yêu thích
+    }
+
+    /** Các hàng Bilibili: kênh theo dõi (khi đã đăng nhập) + trang chủ bilibili.tv. */
+    fun loadBili() {
+        if (!vn.songtv.app.Bili.enabled) {
+            data.bili = emptyList()
+            data.biliUser = null
+            data.bump()
+            return
+        }
+        lifecycleScope.launch {
+            val user = runCatching { vn.songtv.app.Bili.me() }.getOrNull()
+            data.biliUser = user
+            val rows = ArrayList<Pair<String, List<Channel>>>()
+            if (user != null) {
+                val feed = runCatching { vn.songtv.app.Bili.feed() }.getOrDefault(emptyList())
+                if (feed.isNotEmpty()) rows.add("Bilibili · Mới từ kênh theo dõi" to feed.take(40))
+            }
+            runCatching { vn.songtv.app.Bili.home() }.getOrDefault(emptyList()).forEach { r ->
+                rows.add("Bilibili · ${r.title}" to r.items)
+            }
+            data.bili = rows
+            data.bump()
+        }
     }
 
     private fun load(force: Boolean) {
@@ -135,7 +167,7 @@ class TvActivity : ComponentActivity() {
 }
 
 @Composable
-fun TvApp(data: TvData, reload: (Boolean) -> Unit) {
+fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(Keys.HOME) }
@@ -146,8 +178,14 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit) {
     val actions = remember {
         TvActions(
             play = { ch, list, title ->
-                PlayQueue.set(list, ch, title)
-                PlayerActivity.start(context)
+                if (vn.songtv.app.Bili.isBili(ch)) {
+                    vn.songtv.app.Bili.open(context as ComponentActivity, ch, list, title) {
+                        Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    PlayQueue.set(list, ch, title)
+                    PlayerActivity.start(context)
+                }
             },
             toggleFav = { ch ->
                 val on = Store.toggleFav(ch)
@@ -159,6 +197,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit) {
                 screen = "country"
             },
             reload = { reload(true) },
+            reloadBili = reloadBili,
         )
     }
 
@@ -184,6 +223,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit) {
                 Keys.HOME -> HomeScreen(data, actions, contentFocus)
                 Keys.SEARCH -> SearchScreen(data, actions, contentFocus)
                 Keys.VN -> GridScreen("Kênh Việt Nam", data, actions, contentFocus, country = "VN", source = data.vn.ifEmpty { data.all })
+                Keys.BILI -> BiliScreen(data, actions, contentFocus)
                 Keys.NEWS -> GridScreen("Tin tức", data, actions, contentFocus, category = "news")
                 Keys.SPORTS -> GridScreen("Thể thao", data, actions, contentFocus, category = "sports")
                 Keys.MOVIES -> GridScreen("Phim", data, actions, contentFocus, category = "movies")

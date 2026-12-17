@@ -291,7 +291,7 @@ class PlayerActivity : AppCompatActivity() {
         Store.addRecent(channel)
 
         titleView.text = channel.name
-        val meta = listOfNotNull(
+        val meta = if (channel.note.isNotBlank()) channel.note else listOfNotNull(
             if (channel.custom) null else Labels.country(channel.country),
             channel.groups.firstOrNull()?.let { if (channel.custom) it else Labels.category(it) },
             "${channel.streams.size} nguồn",
@@ -326,6 +326,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun mimesFor(s: Stream): List<String?> {
         val low = s.url.lowercase()
         return when {
+            low.contains("/tv/mpd?") -> listOf(MimeTypes.APPLICATION_MPD) // video Bilibili qua cầu nối
             low.contains(".m3u8") -> listOf(MimeTypes.APPLICATION_M3U8, null)
             low.contains(".mp4") || low.contains(".ts") || low.contains(".webm") || low.contains(".mkv") -> listOf(null)
             else -> listOf(MimeTypes.APPLICATION_M3U8, null)

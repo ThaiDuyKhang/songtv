@@ -17,6 +17,8 @@ data class Channel(
     val streams: List<Stream>,
     val nsfw: Boolean = false,
     val custom: Boolean = false,
+    /** Dòng mô tả riêng (video Bilibili: tác giả · thời lượng). Trống thì hiện quốc gia / thể loại. */
+    val note: String = "",
 ) {
     /** Sắp nguồn: nguồn phát được lần trước lên đầu, rồi HLS, rồi chất lượng cao hơn. */
     fun ordered(goodUrl: String?): List<Stream> = streams.sortedWith(

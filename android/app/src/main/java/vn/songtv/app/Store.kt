@@ -88,6 +88,21 @@ object Store {
         get() = prefs.getBoolean("start_full", false)
         set(v) = prefs.edit().putBoolean("start_full", v).apply()
 
+    /** Địa chỉ cầu nối Bilibili (web/bilibili-bridge). Trống = tắt phần Bilibili. */
+    var biliBridge: String
+        get() = prefs.getString("bili_bridge", null) ?: Bili.DEFAULT_BRIDGE
+        set(v) = prefs.edit().putString("bili_bridge", v.trim().trimEnd('/')).apply()
+
+    /** Mã phiên với cầu nối (32 ký tự hex) — cầu nối giữ cookie đăng nhập theo mã này. */
+    var biliSid: String
+        get() = prefs.getString("bili_sid", null)?.takeIf { it.length == 32 } ?: run {
+            val b = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+            val sid = b.joinToString("") { "%02x".format(it) }
+            prefs.edit().putString("bili_sid", sid).apply()
+            sid
+        }
+        set(v) = prefs.edit().putString("bili_sid", v).apply()
+
     var lastCountry: String
         get() = prefs.getString("last_country", "VN") ?: "VN"
         set(v) = prefs.edit().putString("last_country", v).apply()
@@ -105,7 +120,7 @@ object Store {
             arr.put(
                 JSONObject()
                     .put("id", c.id).put("n", c.name).put("l", c.logo).put("g", g).put("c", c.country)
-                    .put("s", s).put("x", if (c.nsfw) 1 else 0).put("m", if (c.custom) 1 else 0),
+                    .put("s", s).put("x", if (c.nsfw) 1 else 0).put("m", if (c.custom) 1 else 0).put("o", c.note),
             )
         }
         return arr.toString()
@@ -133,6 +148,7 @@ object Store {
                     streams = streams,
                     nsfw = o.optInt("x") == 1,
                     custom = o.optInt("m") == 1 || o.optString("c") == "CUS",
+                    note = o.optString("o", ""),
                 )
             }
         }.getOrDefault(emptyList())

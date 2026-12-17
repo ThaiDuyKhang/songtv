@@ -19,6 +19,8 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
     private var recent: Section? = null
     private var favs: Section? = null
     private val rows = mutableListOf<ChannelAdapter>()
+    private val biliRows = mutableListOf<BiliAdapter>()
+    private var biliBox: LinearLayout? = null
 
     private class Section(val view: View, val adapter: ChannelAdapter, val count: TextView?)
 
@@ -49,6 +51,12 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
 
         // Kênh Việt Nam luôn ở đầu trang
         val vn = rowSection("Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
+        // Bilibili: kênh theo dõi, đề xuất, anime, phim, theo chủ đề (tải riêng, hiện khi có)
+        biliBox = LinearLayout(act).also {
+            it.orientation = LinearLayout.VERTICAL
+            container.addView(it)
+        }
+        loadBili()
         recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
         favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
         val featured = rowSection("Nổi bật — nhiều nguồn phát", null, null)
@@ -97,6 +105,38 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
             it.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
         }
         rows.forEach { it.refreshFavMarks() }
+        biliRows.forEach { it.refreshFavMarks() }
+    }
+
+    /** Tải lại các hàng Bilibili (gọi khi mở app, đổi cầu nối, đăng nhập / đăng xuất). */
+    fun loadBili() {
+        val box = biliBox ?: return
+        box.removeAllViews()
+        biliRows.clear()
+        if (!Bili.enabled) return
+        act.lifecycleScope.launch {
+            val feed = runCatching { if (Bili.me() != null) Bili.feed() else emptyList() }.getOrDefault(emptyList())
+            val home = runCatching { Bili.home() }.getOrDefault(emptyList())
+            if (feed.isEmpty() && home.isEmpty()) return@launch
+            box.removeAllViews()
+            if (feed.isNotEmpty()) biliRow(box, "Bilibili · Mới từ kênh bạn theo dõi", feed.take(30))
+            home.forEachIndexed { i, r -> biliRow(box, if (i == 0 && feed.isEmpty()) "Bilibili · ${r.title}" else r.title, r.items) }
+        }
+    }
+
+    private fun biliRow(box: LinearLayout, title: String, items: List<Channel>) {
+        val head = header(title, null, null)
+        container.removeView(head)
+        box.addView(head)
+        val rv = RecyclerView(act)
+        rv.layoutManager = LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false)
+        rv.setPadding(act.dp(12), 0, act.dp(12), 0)
+        rv.clipToPadding = false
+        val adapter = BiliAdapter(onClick = { ch, list -> act.play(ch, list, title) }, onLongClick = { act.toggleFav(it) })
+        rv.adapter = adapter
+        adapter.submitList(items)
+        biliRows.add(adapter)
+        box.addView(rv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     // ---------- dựng giao diện ----------

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import vn.songtv.app.BuildConfig
 import vn.songtv.app.Channel
 import vn.songtv.app.Labels
@@ -59,6 +60,7 @@ class TvActions(
     val toggleFav: (Channel) -> Unit,
     val openCountry: (String) -> Unit,
     val reload: () -> Unit,
+    val reloadBili: () -> Unit = {},
 )
 
 private val GridCellsTv = GridCells.Adaptive(180.dp)
@@ -380,6 +382,8 @@ fun SearchScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
 @Composable
 fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
     var rev by remember { mutableStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     var base by remember { mutableStateOf(Store.dataBase) }
     val qualities = listOf(0 to "Tự động", 1080 to "Tối đa 1080p", 720 to "Tối đa 720p", 480 to "Tối đa 480p")
@@ -466,6 +470,31 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                 }
             }
             item(key = "r") { row("Làm mới danh sách kênh", "Tải lại") { actions.reload() } }
+            item(key = "bb$rev") {
+                row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt" }) {
+                    vn.songtv.app.BiliLogin.ask(
+                        context, "Cầu nối Bilibili", "Địa chỉ cầu nối giống ở Cài đặt của web. Nhập dấu - để tắt.",
+                        "https://bili.tenmien.com", Store.biliBridge,
+                    ) { v ->
+                        Store.biliBridge = if (v == "-") "" else v
+                        rev++
+                        actions.reloadBili()
+                    }
+                }
+            }
+            item(key = "ba$rev${data.biliUser?.id}") {
+                val u = data.biliUser
+                row("Tài khoản bilibili.tv", if (u != null) "${u.name} · bấm để đăng xuất" else "Chưa đăng nhập · bấm để quét QR") {
+                    if (u != null) {
+                        scope.launch {
+                            runCatching { vn.songtv.app.Bili.logout() }
+                            actions.reloadBili()
+                        }
+                    } else {
+                        vn.songtv.app.BiliLogin.show(context as androidx.activity.ComponentActivity) { actions.reloadBili() }
+                    }
+                }
+            }
             item(key = "v") { row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})") {} }
         }
     }
@@ -476,5 +505,45 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
 fun Loading() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = Tv.Primary)
+    }
+}
+
+// ===================================================================== Bilibili
+/** Tất cả hàng video Bilibili: kênh theo dõi, đề xuất, anime, lồng tiếng, phim ngắn… */
+@Composable
+fun BiliScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val login = {
+        vn.songtv.app.BiliLogin.show(context as androidx.activity.ComponentActivity) { actions.reloadBili() }
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(
+            "Bilibili",
+            when {
+                !vn.songtv.app.Bili.enabled -> "Chưa có cầu nối — nhập địa chỉ ở Cài đặt"
+                data.biliUser != null -> "Đã đăng nhập: ${data.biliUser?.name}"
+                else -> "Video, phim, anime có phụ đề tiếng Việt từ bilibili.tv"
+            },
+        )
+        Row(Modifier.padding(start = Tv.ContentStart, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (vn.songtv.app.Bili.enabled && data.biliUser == null) {
+                TvChip("Đăng nhập bằng mã QR", true, { login() }, modifier = Modifier.focusRequester(firstFocus))
+            }
+            TvChip("Tải lại", false, { actions.reloadBili() }, modifier = if (data.biliUser != null || !vn.songtv.app.Bili.enabled) Modifier.focusRequester(firstFocus) else Modifier)
+        }
+        if (vn.songtv.app.Bili.enabled && data.bili.isEmpty()) {
+            Text("Đang tải video…", style = MaterialTheme.typography.bodyLarge, color = Tv.TextDim, modifier = Modifier.padding(start = Tv.ContentStart))
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), modifier = Modifier.fillMaxSize()) {
+            items(data.bili, key = { it.first }) { (title, list) ->
+                ChannelRow(
+                    title = title.removePrefix("Bilibili · "),
+                    items = data.visible(list),
+                    onPlay = { ch, l -> actions.play(ch, l, title) },
+                    onFocusChannel = {},
+                    onLongClick = actions.toggleFav,
+                )
+            }
+        }
     }
 }

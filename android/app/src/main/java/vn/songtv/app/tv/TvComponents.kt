@@ -55,7 +55,7 @@ fun channelHue(id: String): Color {
     return Color.hsv(hue.toFloat(), 0.45f, 0.32f)
 }
 
-fun channelMeta(ch: Channel, withCountry: Boolean = true): String = listOfNotNull(
+fun channelMeta(ch: Channel, withCountry: Boolean = true): String = if (ch.note.isNotBlank()) ch.note else listOfNotNull(
     if (withCountry && !ch.custom) Labels.country(ch.country) else null,
     ch.groups.firstOrNull()?.let { if (ch.custom) it else Labels.category(it) },
 ).joinToString(" · ")
@@ -75,7 +75,16 @@ fun ChannelArt(ch: Channel, modifier: Modifier = Modifier, big: Boolean = false)
                 color = Color.White.copy(alpha = 0.85f),
             )
         }
-        if (ch.logo.isNotBlank()) {
+        if (ch.logo.isNotBlank() && vn.songtv.app.Bili.isBili(ch)) {
+            // Video Bilibili: ảnh bìa phủ kín thẻ
+            AsyncImage(
+                model = ch.logo,
+                contentDescription = ch.name,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (ch.logo.isNotBlank()) {
             AsyncImage(
                 model = ch.logo,
                 contentDescription = ch.name,

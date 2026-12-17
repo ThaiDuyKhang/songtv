@@ -88,6 +88,7 @@ class ChannelAdapter(
         fun bind(ch: Channel) {
             name.text = ch.name
             meta.text = when {
+                ch.note.isNotBlank() -> ch.note
                 ch.custom -> ch.groups.firstOrNull() ?: "Của tôi"
                 showCountry -> Labels.country(ch.country)
                 else -> ch.groups.firstOrNull()?.let { Labels.category(it) } ?: Labels.country(ch.country)
@@ -139,7 +140,7 @@ class QueueAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Qu
 
         fun bind(ch: Channel, pos: Int) {
             name.text = ch.name
-            meta.text = listOfNotNull(
+            meta.text = if (ch.note.isNotBlank()) ch.note else listOfNotNull(
                 ch.groups.firstOrNull()?.let { if (ch.custom) it else Labels.category(it) },
                 if (ch.custom) null else Labels.country(ch.country),
                 if (ch.streams.size > 1) "${ch.streams.size} nguồn" else null,
@@ -183,6 +184,40 @@ class CountryAdapter(private val selected: String, private val onPick: (CountryR
             count.text = Labels.countLabel(r.count)
             itemView.isSelected = r.code == selected
             itemView.setOnClickListener { onPick(r) }
+        }
+    }
+}
+
+/** Thẻ video Bilibili (ảnh bìa 16:9, tiêu đề 2 dòng) cho hàng ngang ở Trang chủ. */
+class BiliAdapter(
+    private val onClick: (Channel, List<Channel>) -> Unit,
+    private val onLongClick: (Channel) -> Unit,
+) : ListAdapter<Channel, BiliAdapter.Holder>(ChannelDiff) {
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_bili, parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(getItem(position))
+
+    fun refreshFavMarks() = notifyItemRangeChanged(0, itemCount)
+
+    inner class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        private val card: View = v.findViewById(R.id.bCard)
+        private val cover: ImageView = v.findViewById(R.id.bCover)
+        private val fav: ImageView = v.findViewById(R.id.bFav)
+        private val title: TextView = v.findViewById(R.id.bTitle)
+        private val meta: TextView = v.findViewById(R.id.bMeta)
+
+        fun bind(ch: Channel) {
+            title.text = ch.name
+            meta.text = ch.note
+            fav.visibility = if (Store.isFav(ch.id)) View.VISIBLE else View.GONE
+            cover.load(ch.logo) { crossfade(true) }
+            card.setOnClickListener { onClick(ch, currentList) }
+            card.setOnLongClickListener {
+                onLongClick(ch)
+                true
+            }
         }
     }
 }
