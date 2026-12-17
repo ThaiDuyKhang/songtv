@@ -113,7 +113,7 @@ export function Browse({
               onChange={(e) => setCountry(e.target.value)}
               className="max-w-[46vw] rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-sm text-chalk-100 outline-none focus:border-gold-500/40"
             >
-              {custom.length > 0 && <option value="CUS">★ Kênh của bạn ({custom.length})</option>}
+              {custom.length > 0 && <option value="CUS">Kênh của bạn ({custom.length})</option>}
               {(index?.countries || []).map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.flag} {c.name} ({c.count})

@@ -5,23 +5,38 @@ import { catLabel } from '../lib/types'
 import { ChannelCard, ChannelLogo } from '../components/ChannelCard'
 import { Flag } from '../components/Flag'
 import { toggleFav, useStore, isFav } from '../lib/store'
+import { BiliHome } from '../components/BiliHome'
 
 export function Home({
   index,
   featured,
+  vn,
   onPlay,
   onCountry,
   onCategory,
+  onOpenBili,
 }: {
   index: CatalogIndex | null
   featured: Channel[]
+  /** Kênh Việt Nam — luôn hiện đầu trang */
+  vn: Channel[]
   onPlay: (ch: Channel) => void
   onCountry: (code: string) => void
   onCategory: (id: string) => void
+  onOpenBili: () => void
 }) {
   useStore()
-  const hero = featured[0]
-  const topCountries = useMemo(() => (index?.countries || []).slice(0, 14), [index])
+  // Ưu tiên kênh Việt Nam: kênh chính của hero, hàng đầu tiên, và đứng trước trong "Kênh nổi bật"
+  const vnTop = useMemo(() => [...vn].sort((a, b) => b.s.length - a.s.length), [vn])
+  const hero = vnTop[0] || featured[0]
+  const featuredSorted = useMemo(
+    () => [...featured].sort((a, b) => Number(b.c === 'VN') - Number(a.c === 'VN')),
+    [featured],
+  )
+  const topCountries = useMemo(
+    () => [...(index?.countries || [])].sort((a, b) => Number(b.code === 'VN') - Number(a.code === 'VN')).slice(0, 14),
+    [index],
+  )
   const cats = useMemo(() => (index?.categories || []).filter((c) => c.id !== 'xxx').slice(0, 10), [index])
 
   return (
@@ -112,8 +127,38 @@ export function Home({
         </div>
       </section>
 
+      {/* Kênh Việt Nam — đầu tiên */}
+      {vnTop.length > 0 && (
+        <section className="section-wrap">
+          <div className="container-fluid">
+            <div className="mb-4 flex items-end justify-between gap-4">
+              <div>
+                <h2 className="flex items-center gap-2 fs-heading font-title font-bold text-chalk-100">
+                  <Flag code="VN" className="h-[14px] w-[21px]" /> Kênh Việt Nam
+                </h2>
+                <p className="fs-small mt-1 text-chalk-400">{vnTop.length} kênh · VTV, HTV, truyền hình địa phương…</p>
+              </div>
+              <button
+                onClick={() => onCountry('VN')}
+                className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-gold-400 hover:text-gold-300"
+              >
+                Xem tất cả <ArrowRight size={14} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {vnTop.slice(0, 18).map((ch) => (
+                <ChannelCard key={ch.id} ch={ch} onPlay={onPlay} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Bilibili: mới, đề xuất, anime, phim, kênh theo dõi */}
+      <BiliHome onOpenBili={onOpenBili} />
+
       {/* Featured */}
-      <section className="section-wrap">
+      <section className="section-wrap pt-0">
         <div className="container-fluid">
           <div className="mb-4 flex items-end justify-between gap-4">
             <div>
@@ -128,7 +173,7 @@ export function Home({
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {featured.slice(0, 18).map((ch) => (
+            {featuredSorted.filter((ch) => ch.c !== 'VN').slice(0, 18).map((ch) => (
               <ChannelCard key={ch.id} ch={ch} onPlay={onPlay} />
             ))}
           </div>

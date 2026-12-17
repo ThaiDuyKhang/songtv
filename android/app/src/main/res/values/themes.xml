@@ -1,19 +1,102 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <style name="Theme.SongTV" parent="Theme.MaterialComponents.NoActionBar">
         <item name="android:statusBarColor">@color/ink_950</item>
-        <item name="android:navigationBarColor">@color/ink_950</item>
+        <item name="android:navigationBarColor">@color/ink_900</item>
         <item name="android:windowBackground">@color/ink_950</item>
         <item name="colorPrimary">@color/gold_500</item>
+        <item name="colorPrimaryVariant">@color/gold_400</item>
+        <item name="colorOnPrimary">@color/ink_950</item>
+        <item name="colorSecondary">@color/gold_500</item>
+        <item name="colorOnSecondary">@color/ink_950</item>
         <item name="colorAccent">@color/gold_500</item>
+        <item name="colorSurface">@color/ink_800</item>
+        <item name="colorOnSurface">@color/chalk_100</item>
+        <item name="colorControlNormal">@color/chalk_300</item>
+        <item name="android:colorBackground">@color/ink_950</item>
+        <item name="android:textColorPrimary">@color/chalk_100</item>
+        <item name="android:textColorSecondary">@color/chalk_300</item>
+        <item name="android:textColorHint">@color/chalk_400</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SongTV.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SongTV.BottomSheet</item>
+    </style>
+
+    <style name="Theme.SongTV.Player">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+
+    <style name="ThemeOverlay.SongTV.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/ink_800</item>
+        <item name="colorOnSurface">@color/chalk_100</item>
+        <item name="colorPrimary">@color/gold_500</item>
+        <item name="colorSecondary">@color/gold_500</item>
         <item name="android:textColorPrimary">@color/chalk_100</item>
         <item name="android:textColorSecondary">@color/chalk_300</item>
     </style>
 
-    <style name="Theme.SongTV.Player" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
-        <item name="colorPrimary">@color/gold_500</item>
+    <style name="ThemeOverlay.SongTV.BottomSheet" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/SongTV.BottomSheet</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:navigationBarColor">@color/ink_900</item>
+    </style>
+
+    <style name="SongTV.BottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="backgroundTint">@color/ink_900</item>
+    </style>
+
+    <style name="SongTV.Chip" parent="Widget.MaterialComponents.Chip.Choice">
+        <item name="chipBackgroundColor">@color/chip_bg</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="chipStrokeColor">@color/chip_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="android:textSize">13sp</item>
+        <item name="chipMinHeight">36dp</item>
+    </style>
+
+    <!-- Nút điều khiển trình phát: chữ + biểu tượng -->
+    <style name="SongTV.Ctrl" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/bg_ctrl</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:drawableTint">@color/chalk_100</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColor">@color/chalk_100</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:layout_marginEnd">8dp</item>
+    </style>
+
+    <!-- Nút tròn chỉ có biểu tượng -->
+    <style name="SongTV.IconBtn" parent="">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:padding">10dp</item>
+        <item name="android:background">@drawable/bg_ctrl_round</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="tint">@color/chalk_100</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="SongTV.Section" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/chalk_100</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">18dp</item>
+        <item name="android:paddingBottom">8dp</item>
     </style>
 </resources>

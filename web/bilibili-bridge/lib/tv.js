@@ -11,9 +11,10 @@
  *   tài khoản     /web/v2/user, /web/v2/user/following/list, /web/v2/user/archives
  * Đăng nhập QR: https://passport.bilibili.tv/x/intl/passport-login/qrcode/auth/{url,fetch}
  */
-const { getJSON, UpstreamError, cookieToObj, objToCookie } = require('./http')
+const crypto = require('node:crypto')
+const { getJSON, request, UpstreamError, cookieToObj, objToCookie } = require('./http')
 const session = require('./session')
-const { stripHtml, img, duration, count, str, pick, preferAvc } = require('./common')
+const { stripHtml, img, duration, count, str, pick, preferAvc, mapLimit, toTs } = require('./common')
 
 const SITE = 'tv'
 const API = 'https://api.bilibili.tv/intl/gateway'
@@ -26,12 +27,52 @@ function locale(q) {
   return /^[a-z]{2}_[A-Z]{2}$/.test(q.lang || '') ? q.lang : 'vi_VN'
 }
 
+/**
+ * Cookie mà chính trang bilibili.tv đặt cho trình duyệt (buvid3, ngôn ngữ…).
+ * Thiếu chúng thì một số danh sách (đề xuất trang chủ…) trả lỗi như chưa đăng nhập.
+ */
+let base = { at: 0, cookie: {} }
+async function baseCookie() {
+  if (base.cookie.buvid3 && Date.now() - base.at < 12 * 3600 * 1000) return base.cookie
+  let c = {}
+  try {
+    const r = await request('https://www.bilibili.tv/vi', {
+      headers: { Accept: 'text/html,application/xhtml+xml', Referer: REFERER },
+      maxBytes: 256 * 1024,
+    })
+    c = { ...r.cookies }
+  } catch {
+    /* tự tạo bên dưới */
+  }
+  if (!c.buvid3) c.buvid3 = `${crypto.randomUUID()}${String(Date.now() % 100000).padStart(5, '0')}infoc`
+  c['bstar-web-lang'] = 'vi'
+  base = { at: Date.now(), cookie: c }
+  return c
+}
+
+async function cookieFor(ctx, override) {
+  const b = await baseCookie()
+  const sess = override == null ? session.get(ctx.sid, SITE)?.cookie : override
+  return objToCookie({ ...b, ...cookieToObj(sess) })
+}
+
 async function api(path, params, ctx) {
   const qs = new URLSearchParams({ s_locale: locale(ctx.query), platform: 'web', ...params })
-  const sess = session.get(ctx.sid, SITE)
-  const { json } = await getJSON(`${API}${path}?${qs}`, { headers: HEADERS, cookie: sess?.cookie })
+  const { json } = await getJSON(`${API}${path}?${qs}`, {
+    headers: { ...HEADERS, 'Accept-Language': 'vi-VN,vi;q=0.9' },
+    cookie: await cookieFor(ctx),
+  })
   if (json.code === 0) return json.data || {}
-  if (LOGIN_CODES.has(json.code)) throw new UpstreamError('Cần đăng nhập bilibili.tv', 401, -101)
+  if (LOGIN_CODES.has(json.code)) {
+    const logged = !!session.get(ctx.sid, SITE)
+    throw new UpstreamError(
+      logged
+        ? `bilibili.tv từ chối yêu cầu này (mã ${json.code}${json.message ? `: ${json.message}` : ''})`
+        : 'Cần đăng nhập bilibili.tv',
+      logged ? 403 : 401,
+      logged ? json.code : -101,
+    )
+  }
   if (json.code === 10004001) throw new UpstreamError('Nội dung bị chặn theo khu vực', 451, json.code)
   throw new UpstreamError(json.message || `bilibili.tv code ${json.code}`, 502, json.code)
 }
@@ -67,7 +108,15 @@ function card(it) {
     duration: duration(pick(it.duration, it.length)),
     views: count(pick(it.view, it.views, it.play, it.view_count)),
     badge: stripHtml([it.index_show, it.badge].find((x) => typeof x === 'string' && x) || ''),
+    ts: toTs(pick(it.pub_date, it.pubdate, it.ctime, it.publish_time, it.pub_time, it.formatted_pub_date, it.release_time)),
   }
+}
+
+/** Danh sách thẻ nằm trong module tìm kiếm / trang: items, data.items, cards… */
+function moduleItems(mod) {
+  if (!mod || typeof mod !== 'object') return []
+  for (const v of [mod.items, mod.cards, mod.data?.items, mod.data?.cards, mod.data]) if (Array.isArray(v)) return v
+  return []
 }
 
 function channel(it) {
@@ -89,24 +138,14 @@ const cards = (list) => (Array.isArray(list) ? list.map(card).filter(Boolean) : 
 // ---------------------------------------------------------------------------
 // Duyệt / tìm kiếm
 // ---------------------------------------------------------------------------
-async function home(ctx) {
-  const pn = Number(ctx.query.pn) || 1
-  const data = await api('/web/v2/home/recommend', { pn, ps: 30 }, ctx)
-  const items = cards(data.cards || data.items || data.list)
-  return { items, hasMore: items.length > 0 }
-}
-
-async function search(ctx) {
-  const q = String(ctx.query.q || '').trim()
-  if (!q) return { items: [], channels: [], hasMore: false }
-  const pn = Number(ctx.query.pn) || 1
+async function searchCore(q, pn, ctx) {
   const ps = 20
   const data = await api('/web/v2/search_v2', { keyword: q, pn, ps, highlight: 0, qid: '', sort: 0, duration_type: 0 }, ctx)
   const items = []
   const channels = []
   const seen = new Set()
   for (const mod of data.modules || []) {
-    for (const it of mod.items || mod.data || []) {
+    for (const it of moduleItems(mod)) {
       const c = card(it)
       if (c) {
         const k = `${c.kind}:${c.id}`
@@ -125,6 +164,78 @@ async function search(ctx) {
   }
   const more = data.has_next ?? data.has_more
   return { items, channels, hasMore: more == null ? items.length >= ps / 2 : !!more }
+}
+
+async function search(ctx) {
+  const q = String(ctx.query.q || '').trim()
+  if (!q) return { items: [], channels: [], hasMore: false }
+  return searchCore(q, Number(ctx.query.pn) || 1, ctx)
+}
+
+// ---------------------------------------------------------------------------
+// Trang chủ: nhiều hàng (đề xuất, anime mới, theo chủ đề tiếng Việt)
+// ---------------------------------------------------------------------------
+const ROWS = [
+  { key: 'recommend', title: 'Đề xuất cho bạn' },
+  { key: 'timeline', title: 'Anime mới cập nhật' },
+  { key: 'kw:lồng tiếng', title: 'Phim lồng tiếng' },
+  { key: 'kw:phim ngắn', title: 'Phim ngắn' },
+  { key: 'kw:vietsub', title: 'Vietsub' },
+  { key: 'kw:hoạt hình', title: 'Hoạt hình' },
+  { key: 'kw:hài hước', title: 'Hài hước' },
+  { key: 'kw:âm nhạc', title: 'Âm nhạc' },
+]
+
+async function rowItems(key, pn, ctx) {
+  if (key === 'recommend') {
+    const data = await api('/web/v2/home/recommend', { pn, ps: 24 }, ctx)
+    const items = cards(data.cards || data.items || data.list)
+    return { items, hasMore: items.length > 0 }
+  }
+  if (key === 'timeline') {
+    const data = await api('/web/v2/ogv/timeline', {}, ctx)
+    const seen = new Set()
+    const items = []
+    for (const day of data.items || data.days || []) {
+      for (const c of moduleItems(day)) {
+        const x = card(c)
+        if (x && !seen.has(x.id)) {
+          seen.add(x.id)
+          items.push(x)
+        }
+      }
+    }
+    return { items, hasMore: false }
+  }
+  if (key.startsWith('kw:')) {
+    const r = await searchCore(key.slice(3), pn, ctx)
+    return { items: r.items, hasMore: r.hasMore }
+  }
+  throw new UpstreamError('Không có hàng này', 404)
+}
+
+async function home(ctx) {
+  const rows = await Promise.all(
+    ROWS.map(async (r) => {
+      try {
+        const x = await rowItems(r.key, 1, ctx)
+        return { ...r, items: x.items.slice(0, 24), hasMore: x.hasMore || x.items.length > 24 }
+      } catch (e) {
+        return { ...r, items: [], error: `${e.message}` }
+      }
+    }),
+  )
+  return {
+    rows: rows.filter((r) => r.items.length).map(({ error, ...r }) => r),
+    errors: rows.filter((r) => r.error).map((r) => `${r.title}: ${r.error}`),
+  }
+}
+
+async function row(ctx) {
+  const key = String(ctx.query.key || '')
+  const pn = Number(ctx.query.pn) || 1
+  const r = await rowItems(key, pn, ctx)
+  return { items: r.items, hasMore: r.hasMore, title: ROWS.find((x) => x.key === key)?.title || '' }
 }
 
 // ---------------------------------------------------------------------------
@@ -270,7 +381,7 @@ async function play(ctx) {
 // ---------------------------------------------------------------------------
 async function fetchUser(cookie, ctx) {
   const qs = new URLSearchParams({ s_locale: locale(ctx.query), platform: 'web' })
-  const { json } = await getJSON(`${API}/web/v2/user?${qs}`, { headers: HEADERS, cookie })
+  const { json } = await getJSON(`${API}/web/v2/user?${qs}`, { headers: HEADERS, cookie: await cookieFor(ctx, cookie) })
   const d = json.data || {}
   const logged = json.code === 0 && (d.is_login === true || (d.mid && d.mid !== '0'))
   if (!logged) return null
@@ -372,11 +483,96 @@ async function channelVideos(ctx) {
   return { info, items, hasMore: data.has_next == null ? items.length >= 20 : !!data.has_next }
 }
 
+// ---------------------------------------------------------------------------
+// Bảng tin: video mới nhất từ các kênh đang theo dõi
+// ---------------------------------------------------------------------------
+const pubCache = new Map() // aid -> ms
+const feedCache = new Map() // sid -> { at, items, channels }
+const FEED_PAGE = 30
+
+async function pubTs(aid, ctx) {
+  if (pubCache.has(aid)) return pubCache.get(aid)
+  let ts = 0
+  try {
+    const d = await api('/web/v2/ugc/play/info', { aid }, ctx)
+    const a = d.archive || d.video || d
+    ts = toTs(pick(a.formatted_pub_date, a.pub_date, a.pubdate, a.ctime, a.publish_time))
+  } catch {
+    ts = 0
+  }
+  if (pubCache.size > 20000) pubCache.clear()
+  pubCache.set(aid, ts)
+  return ts
+}
+
+async function allFollowings(mid, ctx) {
+  const list = []
+  let cursor = '0'
+  for (let i = 0; i < 5; i++) {
+    const d = await api('/web/v2/user/following/list', { mid, ps: 20, cursor }, ctx)
+    list.push(...(d.followings || d.list || []).map(channel).filter(Boolean))
+    if (!d.has_more || d.cursor == null || String(d.cursor) === cursor) break
+    cursor = String(d.cursor)
+  }
+  return list.slice(0, 80)
+}
+
+async function buildFeed(ctx) {
+  const mid = await myMid(ctx)
+  const chans = await allFollowings(mid, ctx)
+  const per = await mapLimit(chans, 6, async (ch) => {
+    try {
+      const d = await api('/web/v2/user/archives', { mid: ch.id, pn: 1, ps: 12 }, ctx)
+      return (d.cards || d.archives || d.list || [])
+        .map(card)
+        .filter((c) => c && c.kind === 'ugc')
+        .map((c, i) => ({ ...c, author: c.author || ch.name, authorId: c.authorId || ch.id, _rank: i }))
+    } catch {
+      return []
+    }
+  })
+  const all = per.flat()
+  // Thẻ không kèm ngày đăng → hỏi ngày của 6 video đầu mỗi kênh (danh sách kênh vốn xếp mới → cũ)
+  const need = all.filter((c) => !c.ts && c._rank < 6)
+  await mapLimit(need, 8, async (c) => {
+    c.ts = await pubTs(c.id, ctx)
+  })
+  const seen = new Set()
+  const items = all
+    .filter((c) => c.ts || c._rank < 6)
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0) || a._rank - b._rank)
+    .filter((c) => (seen.has(c.id) ? false : seen.add(c.id)))
+    .map(({ _rank, ...c }) => ({ ...c, date: c.ts ? new Date(c.ts).toISOString() : '' }))
+  return { items, channels: chans }
+}
+
+async function feed(ctx) {
+  const key = ctx.sid || 'anon'
+  let hit = feedCache.get(key)
+  if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 5 * 60 * 1000) {
+    hit = { at: Date.now(), ...(await buildFeed(ctx)) }
+    if (feedCache.size > 500) feedCache.clear()
+    feedCache.set(key, hit)
+  }
+  const pn = Math.max(1, Number(ctx.query.pn) || 1)
+  const items = hit.items.slice((pn - 1) * FEED_PAGE, pn * FEED_PAGE)
+  return {
+    items,
+    hasMore: pn * FEED_PAGE < hit.items.length,
+    cursor: String(pn + 1),
+    channels: pn === 1 ? hit.channels : undefined,
+    updated: new Date(hit.at).toISOString(),
+  }
+}
+
 module.exports = {
   SITE,
   REFERER,
+  api,
   handlers: {
     home,
+    row,
+    feed,
     search,
     video,
     play,

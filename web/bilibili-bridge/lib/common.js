@@ -68,3 +68,31 @@ function preferAvc(list) {
 }
 
 module.exports = { stripHtml, img, duration, count, str, pick, preferAvc }
+
+/** Chạy fn cho từng phần tử, tối đa `limit` việc cùng lúc. */
+async function mapLimit(list, limit, fn) {
+  const out = new Array(list.length)
+  let i = 0
+  const worker = async () => {
+    while (i < list.length) {
+      const k = i++
+      out[k] = await fn(list[k], k)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, worker))
+  return out
+}
+
+/** Thời điểm đăng: số giây/mili-giây hoặc chuỗi ngày → mili-giây (0 nếu không đọc được). */
+function toTs(v) {
+  if (v == null || v === '') return 0
+  if (typeof v === 'number' || /^\d+$/.test(String(v))) {
+    const n = Number(v)
+    return n > 1e12 ? n : n > 1e9 ? n * 1000 : 0
+  }
+  const t = Date.parse(String(v))
+  return Number.isFinite(t) ? t : 0
+}
+
+module.exports.mapLimit = mapLimit
+module.exports.toTs = toTs

@@ -7,14 +7,14 @@
   html,body{margin:0;height:100%;background:#000;color:#e8e6e1;font-family:system-ui,-apple-system,sans-serif;overflow:hidden}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
   video{width:100%;height:100%;background:#000;object-fit:contain}
-  #status{position:fixed;top:64px;left:0;right:0;text-align:center;font-size:13px;color:#b9b5ad;padding:0 16px}
+  #status{position:fixed;bottom:18%;left:0;right:0;text-align:center;font-size:13px;color:#b9b5ad;padding:0 16px}
   #spinner{position:fixed;top:50%;left:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border:3px solid rgba(255,255,255,.18);border-top-color:#e0b568;border-radius:50%;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
   .hide{display:none!important}
 </style>
 </head>
 <body>
-<div id="wrap"><video id="v" playsinline webkit-playsinline controls></video></div>
+<div id="wrap"><video id="v" playsinline webkit-playsinline></video></div>
 <div id="spinner"></div>
 <div id="status">Đang chuẩn bị…</div>
 <script src="hls.min.js"></script>
@@ -39,7 +39,11 @@ function onPlaying(){
   done = true;
   spinning(false);
   say('');
+  try { SongTV.onPlaying(idx); } catch(e){}
 }
+
+/* Gọi từ app: phát / dừng */
+function togglePlay(){ if (v.paused) { v.play().catch(function(){}); return 'play'; } v.pause(); return 'pause'; }
 
 function onNativeError(){ next(); }
 

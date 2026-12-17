@@ -2,53 +2,50 @@ package vn.songtv.app
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
-data class Stream(val url: String, val quality: String)
-
-data class Channel(
-    val id: String,
-    val name: String,
-    val logo: String,
-    val groups: List<String>,
-    val country: String,
-    val streams: List<Stream>,
-    val nsfw: Boolean,
-    val custom: Boolean = false,
-) {
-    /** Nguồn HLS lên đầu vì trình phát chạy mượt nhất với .m3u8 */
-    fun ordered(): List<Stream> = streams.sortedByDescending { s ->
-        when {
-            s.url.contains(".m3u8", true) -> 100
-            s.url.contains(".mp4", true) -> 60
-            else -> 10
-        }
-    }
-}
-
-data class Country(val code: String, val name: String, val flag: String, val count: Int)
-
+/** Tải danh sách kênh (JSON tĩnh của web SóngTV), có cache trên máy để mở nhanh và dùng khi mất mạng. */
 object Catalog {
-    private const val BASE = "https://songtv-k7m2.web.zaka.live/catalog"
-    private const val UA = "Mozilla/5.0 (Linux; Android 13; SongTV 1.0)"
+    private val UA = "SongTV-Android/${BuildConfig.VERSION_NAME}"
+    private const val MAX_AGE = 6 * 3600_000L
+
+    private val memory = ConcurrentHashMap<String, List<Channel>>()
+    @Volatile private var indexCache: CatalogIndex? = null
+
+    private fun base(): String = Store.dataBase.trimEnd('/')
+
+    /** Logo: link ngoài giữ nguyên, link nội bộ (logos/x.webp) ghép với địa chỉ web. */
+    fun logoUrl(l: String): String = when {
+        l.isBlank() -> ""
+        l.startsWith("http") -> l
+        else -> base() + "/" + l.trimStart('/')
+    }
 
     private fun cacheFile(ctx: Context, path: String) =
-        File(ctx.cacheDir, "catalog_" + path.replace('/', '_')).also { it.parentFile?.mkdirs() }
+        File(ctx.cacheDir, "catalog_" + path.replace('/', '_'))
 
-    private fun fetch(ctx: Context, path: String, maxAgeMs: Long = 6 * 3600_000L): String {
+    private fun fetch(ctx: Context, path: String, force: Boolean = false): String {
         val file = cacheFile(ctx, path)
-        val fresh = file.exists() && System.currentTimeMillis() - file.lastModified() < maxAgeMs
+        val fresh = !force && file.exists() && System.currentTimeMillis() - file.lastModified() < MAX_AGE
         if (fresh) return file.readText()
         return try {
-            val conn = URL("$BASE/$path").openConnection() as HttpURLConnection
-            conn.connectTimeout = 9000
-            conn.readTimeout = 20000
+            val conn = URL("${base()}/catalog/$path").openConnection() as HttpURLConnection
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 25_000
             conn.setRequestProperty("User-Agent", UA)
+            if (conn.responseCode !in 200..299) throw java.io.IOException("HTTP ${conn.responseCode}")
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             file.writeText(text)
             text
@@ -63,7 +60,7 @@ object Catalog {
         for (i in 0 until urls.length()) {
             val o = urls.optJSONObject(i) ?: continue
             val u = o.optString("u")
-            if (u.startsWith("http")) streams.add(Stream(u, o.optString("q")))
+            if (u.startsWith("http")) streams.add(Stream(u, o.optString("q"), o.optString("r"), o.optString("a")))
         }
         if (streams.isEmpty()) return null
         val gs = jo.optJSONArray("g")
@@ -72,7 +69,7 @@ object Catalog {
         return Channel(
             id = jo.optString("id"),
             name = jo.optString("n"),
-            logo = jo.optString("l"),
+            logo = logoUrl(jo.optString("l")),
             groups = groups,
             country = jo.optString("c"),
             streams = streams,
@@ -83,34 +80,63 @@ object Catalog {
     private fun parseList(text: String): List<Channel> {
         val arr = JSONArray(text)
         val out = ArrayList<Channel>(arr.length())
-        for (i in 0 until arr.length()) {
-            val c = parseChannel(arr.getJSONObject(i))
-            if (c != null) out.add(c)
-        }
+        for (i in 0 until arr.length()) parseChannel(arr.getJSONObject(i))?.let { out.add(it) }
         return out
     }
 
-    suspend fun index(ctx: Context): List<Country> = withContext(Dispatchers.IO) {
-        val jo = JSONObject(fetch(ctx, "index.json"))
-        val arr = jo.optJSONArray("countries") ?: JSONArray()
-        val out = ArrayList<Country>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            out.add(Country(o.optString("code"), o.optString("name"), o.optString("flag"), o.optInt("count")))
+    suspend fun index(ctx: Context, force: Boolean = false): CatalogIndex = withContext(Dispatchers.IO) {
+        if (!force) indexCache?.let { return@withContext it }
+        val jo = JSONObject(fetch(ctx, "index.json", force))
+        val ca = jo.optJSONArray("countries") ?: JSONArray()
+        val countries = (0 until ca.length()).map {
+            val o = ca.getJSONObject(it)
+            Country(o.optString("code"), o.optString("name"), o.optString("flag"), o.optInt("count"))
         }
-        out
+        val ga = jo.optJSONArray("categories") ?: JSONArray()
+        val categories = (0 until ga.length()).map {
+            val o = ga.getJSONObject(it)
+            Category(o.optString("id"), o.optInt("count"))
+        }
+        CatalogIndex(countries, categories, jo.optInt("total_channels", countries.sumOf { it.count }))
+            .also { indexCache = it }
     }
 
-    suspend fun country(ctx: Context, code: String): List<Channel> = withContext(Dispatchers.IO) {
-        parseList(fetch(ctx, "c/$code.json"))
+    suspend fun country(ctx: Context, code: String, force: Boolean = false): List<Channel> =
+        withContext(Dispatchers.IO) {
+            if (!force) memory[code]?.let { return@withContext it }
+            parseList(fetch(ctx, "c/$code.json", force)).also { memory[code] = it }
+        }
+
+    suspend fun featured(ctx: Context, force: Boolean = false): List<Channel> = withContext(Dispatchers.IO) {
+        if (!force) memory["_featured"]?.let { return@withContext it }
+        parseList(fetch(ctx, "featured.json", force)).also { memory["_featured"] = it }
     }
 
-    suspend fun featured(ctx: Context): List<Channel> = withContext(Dispatchers.IO) {
-        parseList(fetch(ctx, "featured.json"))
-    }
+    /** Toàn bộ kênh mọi quốc gia (tải song song từng quốc gia, lần sau lấy từ cache). */
+    suspend fun all(ctx: Context, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): List<Channel> =
+        withContext(Dispatchers.IO) {
+            memory["_all"]?.let { return@withContext it }
+            val idx = index(ctx)
+            val done = AtomicInteger(0)
+            val gate = Semaphore(6)
+            val parts = coroutineScope {
+                idx.countries.map { c ->
+                    async {
+                        gate.withPermit {
+                            val list = runCatching { country(ctx, c.code) }.getOrDefault(emptyList())
+                            onProgress(done.incrementAndGet(), idx.countries.size)
+                            list
+                        }
+                    }
+                }.awaitAll()
+            }
+            val seen = HashSet<String>()
+            parts.flatten().filter { seen.add(it.id) }.also { memory["_all"] = it }
+        }
 
-    /** Toàn bộ kênh của mọi quốc gia — dùng cho ô tìm kiếm (tìm không giới hạn theo quốc gia). */
-    suspend fun all(ctx: Context): List<Channel> = withContext(Dispatchers.IO) {
-        parseList(fetch(ctx, "all.json", 24 * 3600_000L))
+    fun clear(ctx: Context) {
+        memory.clear()
+        indexCache = null
+        ctx.cacheDir.listFiles()?.filter { it.name.startsWith("catalog_") }?.forEach { it.delete() }
     }
 }

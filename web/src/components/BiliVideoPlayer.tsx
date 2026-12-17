@@ -1,34 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ExternalLink, ListVideo, Loader2, Lock, LogIn, RefreshCw, Server, UserRound, Zap } from 'lucide-react'
+import { ChevronLeft, ExternalLink, ListVideo, Loader2, Lock, LogIn, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import {
   BiliError,
   biliApi,
-  getPlayMode,
+  diagUrl,
   mpdUrl,
   playParams,
-  setPlayMode,
   streamUrl,
   type BiliDetail,
   type BiliPlay,
   type BiliSite,
   type BiliTarget,
-  type PlayMode,
 } from '../lib/biliVideo'
 
 type DashPlayer = import('dashjs').MediaPlayerClass
 type Level = { id: string; label: string; height: number }
-
-/** Khi tải thẳng từ CDN: bỏ Referer để CDN Bilibili không chặn tên miền lạ. */
-function useNoReferrer(on: boolean) {
-  useEffect(() => {
-    if (!on) return
-    const meta = document.createElement('meta')
-    meta.name = 'referrer'
-    meta.content = 'no-referrer'
-    document.head.appendChild(meta)
-    return () => meta.remove()
-  }, [on])
-}
 
 /** Trình phát video Bilibili (bilibili.tv + bilibili.com): DASH qua dash.js, dự phòng MP4. */
 export function BiliVideoPlayer({
@@ -49,15 +35,12 @@ export function BiliVideoPlayer({
   const [partId, setPartId] = useState('')
   const [play, setPlay] = useState<BiliPlay | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading')
-  const [error, setError] = useState<{ msg: string; login?: boolean } | null>(null)
-  const [mode, setMode] = useState<PlayMode>(() => getPlayMode(site))
+  const [error, setError] = useState<{ msg: string; login?: boolean; diag?: boolean } | null>(null)
   const [useMp4, setUseMp4] = useState(false)
   const [levels, setLevels] = useState<Level[]>([])
   const [quality, setQuality] = useState('auto')
   const [round, setRound] = useState(0)
   const [showDesc, setShowDesc] = useState(false)
-
-  useNoReferrer(mode === 'direct')
 
   // 1) Thông tin video + danh sách phần/tập
   useEffect(() => {
@@ -89,11 +72,18 @@ export function BiliVideoPlayer({
     let dash: DashPlayer | null = null
     const params = playParams(detail, partId)
 
-    const fail = (msg: string, login = false) => {
+    const fail = (msg: string, login = false, diag = false) => {
       if (!alive) return
-      setError({ msg, login })
+      window.clearTimeout(slowTimer)
+      setError({ msg, login, diag })
       setStatus('error')
     }
+    // Quá 35 giây chưa ra hình → báo lỗi kèm trang kiểm tra (thay vì quay vòng mãi)
+    const slowTimer = window.setTimeout(() => {
+      if (alive && video.readyState < 3) {
+        fail('Video tải quá lâu. Có thể cầu nối/nginx đang chặn luồng video hoặc mạng chậm.', false, true)
+      }
+    }, 35000)
 
     const startPlayback = () => {
       video.play().catch(() => {
@@ -117,12 +107,8 @@ export function BiliVideoPlayer({
 
       // MP4 (bilibili.com dự phòng)
       if (!info.video.length && info.mp4.length) {
-        const src = info.mp4[0].url
-        video.src = mode === 'direct' ? src : streamUrl(site, src)
-        video.onerror = () => {
-          if (mode === 'direct') switchMode('proxy')
-          else fail('Không phát được luồng MP4 này.')
-        }
+        video.src = streamUrl(site, info.mp4[0].url)
+        video.onerror = () => fail('Không phát được luồng MP4 này.', false, true)
         startPlayback()
         return
       }
@@ -140,6 +126,18 @@ export function BiliVideoPlayer({
           retryAttempts: { MPD: 1, MediaSegment: 2, InitializationSegment: 2, IndexSegment: 2 },
         },
       })
+      // Gửi đoạn cần tải qua đường dẫn (?r=0-1023) thay vì header Range: nginx/aaPanel bật cache sẽ
+      // nuốt mất header Range làm video quay vòng mãi; bỏ header còn đỡ một lượt hỏi CORS mỗi đoạn.
+      p.addRequestInterceptor(async (req) => {
+        const h = req.headers as Record<string, string> | undefined
+        const range = h?.Range || h?.range
+        if (h && range && req.url.includes('/stream?')) {
+          req.url += `&r=${encodeURIComponent(range.replace(/^bytes=/, ''))}`
+          delete h.Range
+          delete h.range
+        }
+        return req
+      })
       const events = MediaPlayer.events
       p.on(events.STREAM_INITIALIZED, () => {
         if (!alive) return
@@ -151,39 +149,38 @@ export function BiliVideoPlayer({
             .sort((a, b) => b.height - a.height),
         )
       })
-      p.on(events.PLAYBACK_PLAYING, () => alive && setStatus('ok'))
+      p.on(events.PLAYBACK_PLAYING, () => {
+        if (!alive) return
+        window.clearTimeout(slowTimer)
+        setStatus('ok')
+      })
       p.on(events.ERROR, (ev: unknown) => {
         if (!alive) return
         const detailMsg = (ev as { error?: { message?: string } })?.error?.message || ''
-        if (mode === 'direct') {
-          switchMode('proxy') // CDN chặn tải thẳng → đi qua cầu nối
-          return
-        }
         if (site === 'cn' && !useMp4) {
           setUseMp4(true) // thử luồng MP4
           setStatus('loading')
           return
         }
-        fail(`Không phát được video${detailMsg ? ` (${detailMsg})` : ''}.`)
+        fail(`Không phát được video${detailMsg ? ` (${detailMsg})` : ''}.`, false, true)
       })
       // Safari trên iPhone (iOS 17.1+) chỉ có ManagedMediaSource — bắt buộc tắt AirPlay mới phát được
       video.disableRemotePlayback = true
-      p.initialize(video, mpdUrl(site, params, mode), false)
+      p.initialize(video, mpdUrl(site, params), false)
       startPlayback()
     }
 
-    const switchMode = (m: PlayMode) => {
-      setPlayMode(site, m)
-      setMode(m)
-      setStatus('loading')
+    const onPlaying = () => {
+      if (!alive) return
+      window.clearTimeout(slowTimer)
+      setStatus('ok')
     }
-
-    const onPlaying = () => alive && setStatus('ok')
     video.addEventListener('playing', onPlaying)
     run()
 
     return () => {
       alive = false
+      window.clearTimeout(slowTimer)
       video.removeEventListener('playing', onPlaying)
       video.onerror = null
       try {
@@ -195,7 +192,7 @@ export function BiliVideoPlayer({
       video.removeAttribute('src')
       video.load()
     }
-  }, [detail, partId, mode, useMp4, round, site])
+  }, [detail, partId, useMp4, round, site])
 
   const pickQuality = (id: string) => {
     setQuality(id)
@@ -224,14 +221,6 @@ export function BiliVideoPlayer({
     setStatus('loading')
     setUseMp4(false)
     setRound((r) => r + 1)
-  }
-
-  const toggleMode = () => {
-    const m: PlayMode = mode === 'proxy' ? 'direct' : 'proxy'
-    setPlayMode(site, m)
-    setError(null)
-    setStatus('loading')
-    setMode(m)
   }
 
   const parts = detail?.parts || []
@@ -302,6 +291,17 @@ export function BiliVideoPlayer({
                   >
                     <RefreshCw size={15} /> Thử lại
                   </button>
+                  {error?.diag && detail && partId && (
+                    <a
+                      href={diagUrl(site, playParams(detail, partId))}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-sm text-chalk-100 hover:bg-white/20"
+                      title="Mở kết quả kiểm tra từng bước của cầu nối — gửi cho người hỗ trợ"
+                    >
+                      <Stethoscope size={15} /> Kiểm tra cầu nối
+                    </a>
+                  )}
                   {detail?.url && (
                     <a
                       href={detail.url}
@@ -342,18 +342,7 @@ export function BiliVideoPlayer({
                 <Lock size={13} /> {play.locked.join(', ')}
               </button>
             ) : null}
-            <button
-              onClick={toggleMode}
-              className="ml-auto flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[12px] text-chalk-300 hover:bg-white/[0.1]"
-              title={
-                mode === 'proxy'
-                  ? 'Video đang đi qua cầu nối (chắc chạy, tốn băng thông VPS). Bấm để tải thẳng từ CDN.'
-                  : 'Đang tải thẳng từ CDN Bilibili. Bấm để đi qua cầu nối.'
-              }
-            >
-              {mode === 'proxy' ? <Server size={13} /> : <Zap size={13} />}
-              {mode === 'proxy' ? 'Qua cầu nối' : 'Thẳng từ CDN'}
-            </button>
+
           </div>
 
           {/* Thông tin */}
