@@ -258,7 +258,6 @@ fun SideRail(
             .onFocusChanged { expanded = it.hasFocus }
             .focusRestorer()
             .focusGroup()
-            .verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(vertical = 18.dp, horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -276,8 +275,9 @@ fun SideRail(
                 Text("SóngTV", style = MaterialTheme.typography.headlineSmall, color = Tv.Text, maxLines = 1)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        items.forEach { item ->
+        Spacer(Modifier.height(14.dp))
+        @Composable
+        fun navButton(item: NavItem) {
             val isSelected = selected == item.key
             TvFocusable(
                 onClick = { onSelect(item) },
@@ -309,7 +309,19 @@ fun SideRail(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        // Các mục cuộn được (TV thấp không đủ chỗ cho tất cả); "Cài đặt" luôn ghim ở đáy để dễ thấy
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items.filter { it.key != "settings" }.forEach { navButton(it) }
+        }
+        items.find { it.key == "settings" }?.let {
+            Spacer(Modifier.height(6.dp))
+            navButton(it)
+        }
     }
 }
 
