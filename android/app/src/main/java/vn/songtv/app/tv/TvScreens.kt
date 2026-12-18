@@ -75,56 +75,119 @@ private val GridCellsTv = GridCells.Adaptive(180.dp)
 @Composable
 fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
     var spot by remember { mutableStateOf<Channel?>(null) }
-    val current = spot ?: data.vn.firstOrNull() ?: data.featured.firstOrNull()
-    val tint by animateColorAsState(current?.let { channelHue(it.id) } ?: Tv.Surface, tween(400), label = "tint")
-
     val rows = remember(data.version) { data.homeRows() }
 
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.55f), Tv.Background), radius = 1400f)),
-        )
-        Column(Modifier.fillMaxSize()) {
-            // Banner
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(250.dp)
-                    .padding(start = Tv.ContentStart, end = Tv.Gutter, top = 34.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
+    // Hero kiểu Netflix (giống web): phim mới Bilibili xen kẽ kênh VN lớn, tự chuyển 8 giây.
+    // Di chuyển trên hàng kênh → banner hiện kênh đang chọn; đứng yên 8 giây → quay lại tự chuyển.
+    var heroBili by remember { mutableStateOf<List<Channel>>(emptyList()) }
+    LaunchedEffect(Unit) { heroBili = runCatching { vn.songtv.app.Hero.bili() }.getOrDefault(emptyList()) }
+    val slides = remember(data.vn, heroBili) { vn.songtv.app.Hero.mix(data.vn, heroBili) }
+    var idx by remember { mutableStateOf(0) }
+    var focusMoves by remember { mutableStateOf(0) }
+    var showFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(focusMoves) {
+        if (focusMoves > 1) {
+            showFocus = true
+            kotlinx.coroutines.delay(vn.songtv.app.Hero.DURATION_MS)
+            showFocus = false
+        }
+    }
+    LaunchedEffect(slides.size, idx, showFocus) {
+        if (slides.size > 1 && !showFocus) {
+            kotlinx.coroutines.delay(vn.songtv.app.Hero.DURATION_MS)
+            idx = (idx + 1) % slides.size
+        }
+    }
+    val current = (if (showFocus) spot else null) ?: slides.getOrNull(idx % maxOf(1, slides.size)) ?: spot ?: data.vn.firstOrNull() ?: data.featured.firstOrNull()
+    val isBili = current != null && vn.songtv.app.Bili.isBili(current)
+    val tint by animateColorAsState(current?.let { channelHue(it.id) } ?: Tv.Surface, tween(600), label = "tint")
+
+    Box(Modifier.fillMaxSize().background(Tv.Background)) {
+        // ảnh nền tràn khung phía trên
+        Box(Modifier.fillMaxWidth().height(380.dp)) {
+            if (isBili) {
+                coil.compose.AsyncImage(
+                    model = current!!.logo,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.85f), Tv.Background), center = androidx.compose.ui.geometry.Offset(1500f, 260f), radius = 1300f)),
+                )
                 if (current != null) {
                     ChannelArt(
                         current,
                         Modifier
-                            .size(336.dp, 189.dp)
-                            .background(Tv.Surface, RoundedCornerShape(16.dp))
-                            .padding(0.dp),
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 70.dp)
+                            .size(420.dp, 236.dp)
+                            .clip(RoundedCornerShape(20.dp)),
                         big = true,
                     )
-                    Spacer(Modifier.width(32.dp))
-                    Column(Modifier.widthIn(max = 640.dp)) {
+                }
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tv.Background, Tv.Background.copy(alpha = 0.85f), Color.Transparent), endX = 1300f)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Tv.Background.copy(alpha = 0.6f), Tv.Background), startY = 160f)))
+        }
+        Column(Modifier.fillMaxSize()) {
+            // chữ + nút của hero
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .padding(start = Tv.ContentStart, end = Tv.Gutter, top = 50.dp),
+            ) {
+                if (current != null) {
+                    Box(
+                        Modifier.background(if (isBili) Tv.Primary else Color(0xFFDC2626), RoundedCornerShape(5.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
                         Text(
-                            "ĐANG CHỌN",
+                            if (showFocus && !isBili) "ĐANG CHỌN · TRỰC TIẾP" else vn.songtv.app.Hero.badge(current),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Tv.Primary,
+                            color = if (isBili) Tv.OnPrimary else Color.White,
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Text(current.name, style = MaterialTheme.typography.displaySmall, color = Tv.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            listOf(channelMeta(current), "${current.streams.size} nguồn phát").filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Tv.TextDim,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "OK: xem ngay   ·   Giữ OK: thêm / bỏ yêu thích   ·   Trái: mở menu",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tv.TextDim.copy(alpha = 0.8f),
-                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(current.name, style = MaterialTheme.typography.displaySmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (isBili) vn.songtv.app.Hero.meta(current) else listOf(channelMeta(current), "${current.streams.size} nguồn phát").filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Tv.TextDim,
+                        maxLines = 2,
+                        modifier = Modifier.widthIn(max = 760.dp),
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TvFocusable(
+                            onClick = { actions.play(current, if (showFocus) listOf(current) else slides, "Nổi bật") },
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            ring = false,
+                            container = Color.White.copy(alpha = 0.92f),
+                            focusedContainer = Tv.Primary,
+                        ) { _ ->
+                            Text(
+                                if (isBili) "▶  Phát" else "▶  Xem ngay",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Tv.Background,
+                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        // chấm vị trí slide
+                        if (!showFocus && slides.size > 1) slides.indices.forEach { i ->
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 3.dp)
+                                    .size(if (i == idx % slides.size) 22.dp else 8.dp, 8.dp)
+                                    .background(if (i == idx % slides.size) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+                            )
+                        }
                     }
                 } else if (data.loading) {
                     CircularProgressIndicator(color = Tv.Primary)
@@ -147,7 +210,10 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
                         title = title,
                         items = list,
                         onPlay = { ch, l -> actions.play(ch, l, title) },
-                        onFocusChannel = { spot = it },
+                        onFocusChannel = {
+                            spot = it
+                            focusMoves++
+                        },
                         onLongClick = actions.toggleFav,
                         firstFocus = if (title == rows.firstOrNull()?.first) firstFocus else null,
                     )

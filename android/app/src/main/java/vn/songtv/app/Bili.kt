@@ -107,6 +107,12 @@ object Bili {
     private fun cards(arr: JSONArray?): List<Channel> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::card) }
 
+    /** Một hàng theo khoá (giống web): recommend, timeline (anime mới), kw:lồng tiếng, kw:phim ngắn… */
+    suspend fun row(key: String): List<Channel> {
+        val d = call("tv/row?key=${q(key)}&pn=1") as? JSONObject ?: return emptyList()
+        return cards(d.optJSONArray("items"))
+    }
+
     /** Các hàng trang chủ: Đề xuất, Lịch phát anime, Lồng tiếng, Phim ngắn, Vietsub… */
     suspend fun home(): List<Row> {
         val d = call("tv/home") as? JSONObject ?: return emptyList()

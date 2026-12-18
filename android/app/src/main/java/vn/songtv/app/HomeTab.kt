@@ -55,6 +55,16 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         recent = null
         favs = null
         biliBox = null
+        // Hero kiểu Netflix ở đầu trang: phim mới Bilibili xen kẽ kênh VN lớn (giống web)
+        val hero = HeroView(act)
+        container.addView(hero)
+        var heroVn: List<Channel> = emptyList()
+        var heroBili: List<Channel> = emptyList()
+        val paintHero = { hero.setSlides(Hero.mix(heroVn, heroBili)) }
+        act.lifecycleScope.launch {
+            heroBili = runCatching { Hero.bili() }.getOrDefault(emptyList())
+            paintHero()
+        }
         for (it in Layout.arrange("home", Layout.HOME) { it.id }) when (it.id) {
             "vn" -> vn = rowSection("Kênh Việt Nam", "Xem tất cả") { act.openBrowse(country = "VN", category = "") }
             "bili" -> {
@@ -99,6 +109,8 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         }
         act.lifecycleScope.launch {
             val list = runCatching { Catalog.country(act, "VN") }.getOrDefault(emptyList())
+            heroVn = act.visible(list)
+            paintHero()
             vn?.let { v ->
                 v.adapter.submitList(act.visible(list).take(40))
                 v.view.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
