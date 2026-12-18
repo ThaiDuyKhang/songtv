@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, Loader2, LogIn, LogOut, Radio, Settings2, UserRound } from 'lucide-react'
+import { ExternalLink, Loader2, LogIn, LogOut, Settings2, TvMinimalPlay, UserRound } from 'lucide-react'
 import { isBridgeConfigured } from '../lib/bili'
 import { biliApi, type BiliTarget, type BiliUser } from '../lib/biliVideo'
 import { BiliVideoPlayer } from '../components/BiliVideoPlayer'
@@ -52,7 +52,7 @@ export function Bilibili({ onOpenSettings, req }: { onOpenSettings: () => void; 
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">
-            <Radio className="text-gold-500" size={22} /> Bilibili
+            <TvMinimalPlay className="text-gold-500" size={22} /> Bilibili
           </h1>
           <p className="mt-1 text-sm text-chalk-400">Video, phim, anime từ bilibili.tv — có phụ đề và lồng tiếng Việt.</p>
         </div>

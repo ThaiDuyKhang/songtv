@@ -97,7 +97,7 @@ internal val NAV = listOf(
     NavItem(Keys.SEARCH, "Tìm kiếm", R.drawable.ic_search),
     NavItem(Keys.HOME, "Trang chủ", R.drawable.ic_home),
     NavItem(Keys.VN, "Việt Nam", R.drawable.ic_star),
-    NavItem(Keys.BILI, "Bilibili", R.drawable.ic_play),
+    NavItem(Keys.BILI, "Bilibili", R.drawable.ic_bili),
     NavItem(Keys.NEWS, "Tin tức", R.drawable.ic_news),
     NavItem(Keys.SPORTS, "Thể thao", R.drawable.ic_sports),
     NavItem(Keys.MOVIES, "Phim", R.drawable.ic_movie),

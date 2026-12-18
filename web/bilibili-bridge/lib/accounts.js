@@ -176,4 +176,33 @@ async function handle(action, req, body, ip) {
   }
 }
 
-module.exports = { handle, AccError, mergeState }
+/**
+ * Tài khoản quản trị (được sửa thương hiệu / SEO của web): biến SITE_ADMINS="ten1,ten2",
+ * nếu không đặt thì là tài khoản tạo đầu tiên.
+ */
+function admins() {
+  const env = String(process.env.SITE_ADMINS || '')
+    .split(',')
+    .map(norm)
+    .filter(Boolean)
+  if (env.length) return env
+  const first = Object.entries(users).sort((a, b) => (a[1].created || 0) - (b[1].created || 0))[0]
+  return first ? [first[0]] : []
+}
+
+/** Trả về tên đăng nhập nếu là quản trị, ngược lại báo lỗi. */
+function requireAdmin(req) {
+  const a = auth(req)
+  if (!admins().includes(a.username)) throw new AccError('Chỉ tài khoản quản trị mới sửa được', 403)
+  return a.username
+}
+
+function isAdminReq(req) {
+  try {
+    return admins().includes(auth(req).username)
+  } catch {
+    return false
+  }
+}
+
+module.exports = { handle, AccError, mergeState, requireAdmin, isAdminReq }

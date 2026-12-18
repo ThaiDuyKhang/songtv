@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Radio, Sparkles, Users } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, TvMinimalPlay, Users } from 'lucide-react'
 import { isBridgeConfigured } from '../lib/bili'
 import { biliApi, cardTarget, type BiliCard, type BiliTarget, type BiliUser, type HomeRow } from '../lib/biliVideo'
 import { BiliVideoCard } from './BiliCards'
@@ -81,7 +81,7 @@ export function BiliHome({ onOpenBili }: { onOpenBili: () => void }) {
         <div className="mb-4 flex items-end justify-between gap-4">
           <div>
             <h2 className="flex items-center gap-2 fs-heading font-title font-bold text-chalk-100">
-              <Radio size={18} className="text-gold-500" /> Bilibili
+              <TvMinimalPlay size={18} className="text-gold-500" /> Bilibili
             </h2>
             <p className="fs-small mt-1 text-chalk-400">Video, phim, anime có phụ đề tiếng Việt từ bilibili.tv</p>
           </div>

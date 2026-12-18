@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Radio, Search, Settings2, Tv, X } from 'lucide-react'
+import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
+import { brandName, siteAsset, useSite } from './lib/site'
 import type { CatalogIndex, Channel, SearchRow } from './lib/types'
 import { findChannel, loadCountry, loadFeatured, loadIndex, loadLogos, loadSearchRows } from './lib/catalog'
 import { useStore } from './lib/store'
@@ -20,7 +21,7 @@ type View = 'home' | 'browse' | 'bili' | 'library' | 'import' | 'settings'
 const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Trang chủ', icon: HomeIcon },
   { id: 'browse', label: 'Kênh', icon: Compass },
-  { id: 'bili', label: 'Bilibili', icon: Radio },
+  { id: 'bili', label: 'Bilibili', icon: TvMinimalPlay },
   { id: 'library', label: 'Thư viện', icon: Heart },
   { id: 'import', label: 'Nhập nguồn', icon: PlusCircle },
 ]
@@ -29,6 +30,7 @@ export default function App() {
   const { custom } = useStore()
   useLayout()
   const nav = arrange('nav', NAV, (n) => n.id)
+  const site = useSite()
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
     const h = typeof location !== 'undefined' ? location.hash.replace('#', '') : ''
@@ -143,10 +145,10 @@ export default function App() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[78px] flex-col items-center gap-2 border-r border-white/[0.06] bg-ink-900/80 py-5 backdrop-blur lg:flex">
         <button
           onClick={() => setView('home')}
-          className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-500 text-ink-950 shadow-glow"
-          aria-label="SóngTV"
+          className="mb-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl bg-gold-500 text-ink-950 shadow-glow"
+          aria-label={brandName(site)}
         >
-          <Tv size={20} />
+          {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={20} />}
         </button>
         {nav.map((n) => (
           <button
@@ -182,17 +184,18 @@ export default function App() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-lg lg:pl-[78px]">
         <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3">
-          <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-500 text-ink-950">
-              <Tv size={17} />
+          <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden" aria-label={brandName(site)}>
+            <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gold-500 text-ink-950">
+              {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={17} />}
             </span>
           </button>
           <div className="hidden min-w-0 lg:block">
             <p className="font-title text-[15px] font-extrabold tracking-tight text-chalk-100">
-              Sóng<span className="text-gold-500">TV</span>
+              {site.name}
+              <span className="text-gold-500">{site.nameAccent}</span>
             </p>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-400">
-              {index ? `${index.total_channels.toLocaleString('vi-VN')} kênh · ${index.countries.length} quốc gia` : 'Đang tải...'}
+              {site.tagline || (index ? `${index.total_channels.toLocaleString('vi-VN')} kênh · ${index.countries.length} quốc gia` : 'Đang tải...')}
             </p>
           </div>
 

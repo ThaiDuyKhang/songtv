@@ -278,7 +278,7 @@ private class NavDef(val key: String, val id: Int, val title: String, val icon: 
 
 private val NAV_ITEMS = listOf(
     NavDef("home", R.id.nav_home, "Trang chủ", R.drawable.ic_home),
-    NavDef("bili", R.id.nav_bili, "Bilibili", R.drawable.ic_play),
+    NavDef("bili", R.id.nav_bili, "Bilibili", R.drawable.ic_bili),
     NavDef("browse", R.id.nav_browse, "Kênh", R.drawable.ic_apps),
     NavDef("library", R.id.nav_library, "Thư viện", R.drawable.ic_library),
     NavDef("settings", R.id.nav_settings, "Cài đặt", R.drawable.ic_settings),

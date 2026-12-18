@@ -7,6 +7,7 @@ import { OrderList, type OrderItem } from '../components/OrderList'
 import { signIn, signOut, syncNow, useSync } from '../lib/sync'
 import { HOME_SECTIONS } from '../lib/layout'
 import { BILI_ROWS } from '../lib/biliVideo'
+import { BrandSettings } from '../components/BrandSettings'
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ' },
@@ -69,6 +70,8 @@ export function Settings() {
       </h1>
 
       <AccountCard />
+
+      <BrandSettings Card={Card} />
 
       <Card title="Cầu nối Bilibili" icon={<Plug size={16} className="text-gold-500" />}>
         <p className="text-[12.5px] leading-relaxed text-chalk-400">

@@ -1,11 +1,19 @@
-// Cloudflare Workers — chỉ phục vụ file tĩnh trong dist/ (không có code chạy trên Worker,
-// nên không tính vào giới hạn 100.000 request/ngày của gói miễn phí).
+// Cloudflare Workers — phục vụ file tĩnh trong dist/. Worker (worker.js) chỉ chạy ở trang chủ, robots.txt và
+// sitemap.xml để chèn thương hiệu / meta / SEO (Cài đặt → Thương hiệu & SEO); mọi file khác đi thẳng, không tốn lượt
+// trong giới hạn 100.000 request/ngày của gói miễn phí.
 // Deploy: npm run build && npx wrangler deploy
 {
   "name": "songtv",
   "compatibility_date": "2026-12-01",
+  "main": "worker.js",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/", "/index.html", "/robots.txt", "/sitemap.xml"]
+  },
+  "vars": {
+    // Cầu nối lưu cấu hình thương hiệu / SEO
+    "BRIDGE_URL": "https://bili.thaiduykhang.com"
   }
 }

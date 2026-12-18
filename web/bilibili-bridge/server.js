@@ -30,6 +30,7 @@ const { UpstreamError, request, hostAllowed } = require('./lib/http')
 const session = require('./lib/session')
 const appUpdate = require('./lib/app')
 const accounts = require('./lib/accounts')
+const siteCfg = require('./lib/site')
 const media = require('./lib/media')
 const tv = require('./lib/tv')
 const cn = require('./lib/cn')
@@ -339,13 +340,33 @@ const server = http.createServer(async (req, res) => {
     sendJSON(res, 200, {
       ok: true,
       upstream: LIVE_UPSTREAM,
-      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof'],
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof', 'site'],
       now: new Date().toISOString(),
     })
     return
   }
 
   // Cập nhật app Android (đọc Releases GitHub bằng GITHUB_TOKEN đặt trên VPS)
+  // Thương hiệu / meta / SEO của web (sửa ở Cài đặt, tài khoản quản trị)
+  if (path === '/site' || path === '/site/upload') {
+    try {
+      if (req.method === 'POST') {
+        const body = await readBody(req, path === '/site/upload' ? 2 * 1024 * 1024 : 64 * 1024)
+        accounts.requireAdmin(req)
+        sendJSON(res, 200, { code: 0, data: path === '/site' ? siteCfg.save(body) : siteCfg.upload(body) })
+      } else {
+        sendJSON(res, 200, { code: 0, data: { ...siteCfg.get(), canEdit: accounts.isAdminReq(req) } })
+      }
+    } catch (e) {
+      sendJSON(res, e.status || 500, { code: -1, message: e.message })
+    }
+    return
+  }
+  if (path.startsWith('/site/file/')) {
+    if (!siteCfg.sendFile(res, path.slice('/site/file/'.length), setCors)) sendJSON(res, 404, { code: -1, message: 'không có ảnh' })
+    return
+  }
+
   // Tài khoản SóngTV: đồng bộ yêu thích, đã xem, vị trí xem, kênh Bilibili theo dõi… giữa các thiết bị
   const acc = path.match(/^\/acc\/([a-z]+)$/)
   if (acc) {
