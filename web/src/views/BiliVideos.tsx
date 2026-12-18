@@ -148,7 +148,7 @@ function RowStrip({
           </button>
         )}
       </div>
-      <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">
+      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
         {items.map((it) => (
           <div key={`${it.kind}:${it.id}`} className="w-[170px] shrink-0 snap-start sm:w-[200px]">
             <BiliVideoCard item={it} onOpen={() => onOpen(it)} onAuthor={it.authorId ? () => onAuthor(it) : undefined} />
@@ -310,7 +310,7 @@ function Following({
 
   return (
     <div>
-      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
+      <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1">
         <button onClick={() => setFilter('all')} className={`${chip(filter === 'all')} pl-3.5`}>
           Mới nhất
         </button>

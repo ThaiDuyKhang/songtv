@@ -5,9 +5,11 @@ import App from './App.tsx'
 
 import { startSync } from './lib/sync'
 import { loadSite } from './lib/site'
+import { installDragScroll } from './lib/dragScroll'
 
 startSync()
 void loadSite()
+installDragScroll()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

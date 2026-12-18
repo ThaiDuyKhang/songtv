@@ -117,6 +117,8 @@ img { max-width: 100%; }
   .lift:hover { transform: translateY(-4px); }
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { scrollbar-width: none; }
+  /* đang nắm kéo hàng trượt: con trỏ nắm, không bôi đen chữ */
+  .drag-scrolling, .drag-scrolling * { cursor: grabbing !important; user-select: none !important; }
   .hide-native::-webkit-media-controls { display: none !important; }
 }
 
