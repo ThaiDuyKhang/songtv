@@ -142,13 +142,20 @@ export default function App() {
   return (
     <div className="min-h-screen bg-ink-950 text-chalk-100">
       {/* Rail desktop */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[78px] flex-col items-center gap-2 border-r border-white/[0.06] bg-ink-900/80 py-5 backdrop-blur lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[78px] flex-col items-center gap-2 border-r border-white/[0.06] bg-ink-900/80 pb-5 backdrop-blur lg:flex">
+        {/* logo: cao đúng bằng thanh đầu trang, căn giữa cột */}
         <button
           onClick={() => setView('home')}
-          className={`mb-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl text-ink-950 ${site.logo ? 'ring-1 ring-white/15' : 'bg-gold-500 shadow-glow'}`}
+          className="mb-2 flex h-[65px] w-full shrink-0 items-center justify-center border-b border-white/[0.06]"
           aria-label={brandName(site)}
         >
-          {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={20} />}
+          {site.logo ? (
+            <img src={siteAsset(site.logo)} alt="" className="h-10 w-10 object-contain" />
+          ) : (
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gold-500 text-ink-950 shadow-glow">
+              <Tv size={20} />
+            </span>
+          )}
         </button>
         {nav.map((n) => (
           <button
@@ -183,11 +190,15 @@ export default function App() {
 
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-lg lg:pl-[78px]">
-        <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3">
+        <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3 lg:h-16 lg:py-0">
           <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden" aria-label={brandName(site)}>
-            <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl text-ink-950 ${site.logo ? 'ring-1 ring-white/15' : 'bg-gold-500'}`}>
-              {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={17} />}
-            </span>
+            {site.logo ? (
+              <img src={siteAsset(site.logo)} alt="" className="h-9 w-9 object-contain" />
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gold-500 text-ink-950">
+                <Tv size={17} />
+              </span>
+            )}
           </button>
           <div className="hidden min-w-0 lg:block">
             <p className="font-title text-[15px] font-extrabold tracking-tight text-chalk-100">
