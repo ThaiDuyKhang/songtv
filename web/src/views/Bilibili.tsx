@@ -68,7 +68,7 @@ export function Bilibili({ onOpenSettings, req }: { onOpenSettings: () => void; 
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 pb-24 pt-5 lg:pb-10">
+    <div className="w-full px-[clamp(0.75rem,4vw,2.25rem)] pb-24 pt-5 lg:pb-10">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">

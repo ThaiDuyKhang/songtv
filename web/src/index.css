@@ -32,8 +32,9 @@
   --fs-small: clamp(0.78rem, 1.05vw, 0.86rem);
 
   --section-py: clamp(1.75rem, 4.5vw, 3.25rem);
-  --section-px: clamp(1rem, 4vw, 2.25rem);
-  --container-max: 1440px;
+  /* lề trái/phải của nội dung = lề của thanh trên (App.tsx header) */
+  --section-px: clamp(0.75rem, 4vw, 2.25rem);
+  --container-max: 100%;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }

@@ -3,7 +3,7 @@ import { timeAgo, type BiliCard, type BiliChannel } from '../lib/biliVideo'
 
 export function BiliVideoCard({ item, onOpen, onAuthor }: { item: BiliCard; onOpen: () => void; onAuthor?: () => void }) {
   return (
-    <div className="group overflow-hidden rounded-xl border border-white/[0.07] bg-ink-900 transition hover:border-gold-500/40">
+    <div className="group flex h-full flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-ink-900 transition hover:border-gold-500/40">
       <button onClick={onOpen} className="block w-full text-left">
         <div className="relative aspect-video overflow-hidden bg-ink-950">
           {item.cover ? (
@@ -30,9 +30,9 @@ export function BiliVideoCard({ item, onOpen, onAuthor }: { item: BiliCard; onOp
             </span>
           )}
         </div>
-        <p className="line-clamp-2 px-2 pt-2 text-[12.5px] font-medium leading-snug text-chalk-100">{item.title}</p>
+        <p className="line-clamp-2 box-content min-h-[2.75em] px-2 pt-2 text-[12.5px] font-medium leading-snug text-chalk-100">{item.title}</p>
       </button>
-      <div className="flex items-center gap-2 px-2 pb-2 pt-1 font-mono text-[10px] text-chalk-400">
+      <div className="mt-auto flex items-center gap-2 px-2 pb-2 pt-1 font-mono text-[10px] text-chalk-400">
         {item.author ? (
           <button
             disabled={!onAuthor || !item.authorId}
