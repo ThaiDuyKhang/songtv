@@ -3,14 +3,21 @@ import { Clock, Heart, Tv2 } from 'lucide-react'
 import type { Channel } from '../lib/types'
 import { useStore } from '../lib/store'
 import { ChannelCard } from '../components/ChannelCard'
+import { BiliVideoCard } from '../components/BiliCards'
+import { useBiliFavs } from '../lib/biliFav'
+import { useContinue } from '../lib/resume'
+import { resumeCard, type BiliCard, type BiliTarget } from '../lib/biliVideo'
 
 export function Library({
   onPlay,
   onBrowse,
   tabReq,
+  onBili,
 }: {
   onPlay: (ch: Channel) => void
   onBrowse: () => void
+  /** Mở video Bilibili (trang Bilibili + trình phát) */
+  onBili: (t: BiliTarget) => void
   tabReq?: { tab: 'fav' | 'recent'; n: number } | null
 }) {
   const { fav, recent } = useStore()
@@ -22,12 +29,20 @@ export function Library({
     setTab(tabReq.tab)
   }
   const list = tab === 'fav' ? fav : recent
+  // video Bilibili: đã thích / đang xem dở (đồng bộ với app)
+  const bfav = useBiliFavs()
+  const cont = useContinue()
+  const biliCards: BiliCard[] =
+    tab === 'fav'
+      ? bfav.map((f) => ({ site: 'tv', kind: f.kind, id: f.id, ep: f.ep, title: f.title, cover: f.cover, author: f.author, authorId: '', duration: '', views: '', badge: f.kind === 'ogv' ? 'Phim' : '' }))
+      : cont.map(resumeCard)
+  const openCard = (c: BiliCard) => onBili({ site: 'tv', kind: c.kind, id: c.id, ep: c.ep || undefined, title: c.title, cover: c.cover, author: c.author })
 
   return (
     <div className="section-wrap pb-24 lg:pb-10">
       <div className="container-fluid">
         <h1 className="fs-display font-title font-extrabold text-chalk-100">Thư viện của tôi</h1>
-        <p className="fs-small mt-1 text-chalk-400">Lưu trên thiết bị này — mở lại là còn nguyên.</p>
+        <p className="fs-small mt-1 text-chalk-400">Kênh truyền hình và video Bilibili — đăng nhập tài khoản để đồng bộ giữa web, điện thoại và TV.</p>
 
         <div className="mt-5 flex gap-2">
           <button
@@ -36,7 +51,7 @@ export function Library({
               tab === 'fav' ? 'bg-gold-500 text-ink-950' : 'bg-white/[0.06] text-chalk-200'
             }`}
           >
-            <Heart size={13} /> Yêu thích {fav.length}
+            <Heart size={13} /> Yêu thích {fav.length + bfav.length}
           </button>
           <button
             onClick={() => setTab('recent')}
@@ -44,11 +59,28 @@ export function Library({
               tab === 'recent' ? 'bg-gold-500 text-ink-950' : 'bg-white/[0.06] text-chalk-200'
             }`}
           >
-            <Clock size={13} /> Vừa xem {recent.length}
+            <Clock size={13} /> Vừa xem {recent.length + cont.length}
           </button>
         </div>
 
-        {list.length === 0 ? (
+        {biliCards.length > 0 && (
+          <>
+            <h2 className="mt-6 font-title text-[16px] font-bold text-chalk-100">
+              {tab === 'fav' ? 'Video Bilibili đã thích' : 'Video Bilibili đang xem'} · {biliCards.length}
+            </h2>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
+              {biliCards.map((c) => (
+                <BiliVideoCard key={`${c.kind}:${c.id}:${c.ep}`} item={c} onOpen={() => openCard(c)} />
+              ))}
+            </div>
+            {list.length > 0 && (
+              <h2 className="mt-8 font-title text-[16px] font-bold text-chalk-100">
+                {tab === 'fav' ? 'Kênh truyền hình yêu thích' : 'Kênh truyền hình vừa xem'} · {list.length}
+              </h2>
+            )}
+          </>
+        )}
+        {list.length === 0 && biliCards.length > 0 ? null : list.length === 0 ? (
           <div className="panel mt-5 flex flex-col items-center gap-3 px-6 py-16 text-center">
             <Tv2 size={26} className="text-chalk-400" />
             <p className="text-sm text-chalk-200">

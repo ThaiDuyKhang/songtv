@@ -52,11 +52,12 @@ class LibraryTab(private val act: MainActivity, root: View) {
     fun refresh() {
         val list = when (current) {
             FAV -> act.visible(Store.favorites)
-            RECENT -> act.visible(Store.recent)
+            // + video Bilibili đang xem dở trên máy khác / web (đồng bộ "resume")
+            RECENT -> act.visible(Store.recent).let { r -> r + Resume.continueList().filter { c -> r.none { it.id == c.id } } }
             else -> Store.custom
         }
         chips.getOrNull(0)?.text = "Yêu thích · ${Store.favorites.size}"
-        chips.getOrNull(1)?.text = "Đã xem · ${Store.recent.size}"
+        chips.getOrNull(1)?.text = "Đã xem · ${Store.recent.size + Resume.continueList().count { c -> Store.recent.none { it.id == c.id } }}"
         chips.getOrNull(2)?.text = "Của tôi · ${Store.custom.size}"
         adapter.showCountry = current != MINE
         adapter.submitList(list)

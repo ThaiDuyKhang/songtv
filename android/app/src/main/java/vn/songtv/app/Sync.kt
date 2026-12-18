@@ -27,7 +27,7 @@ import java.net.URL
  * Mỗi khoá có thời điểm sửa; bên sửa sau thắng (riêng "resume" gộp từng video). Cùng giao thức với web.
  */
 object Sync {
-    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app", "profile")
+    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app", "profile", "bfav")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val main = Handler(Looper.getMainLooper())
     private val lock = Mutex()
@@ -50,6 +50,14 @@ object Sync {
         synchronized(dirty) { dirty.add(key) }
         main.removeCallbacks(pushRun)
         main.postDelayed(pushRun, 2500)
+    }
+
+    /** Video Bilibili đã thích → dạng gửi đi giống web lib/biliFav.ts: {kind, id, ep, title, cover, author, t}. */
+    private fun biliToWire(c: Channel): JSONObject? {
+        val p = c.id.split(":")
+        if (p.size < 3) return null
+        return JSONObject().put("kind", p[1]).put("id", p[2]).put("ep", p.getOrNull(3) ?: "")
+            .put("title", c.name).put("cover", c.logo).put("author", c.note.substringBefore(" · ")).put("t", System.currentTimeMillis())
     }
 
     // ------------------------------------------------------------ dữ liệu cục bộ ↔ dạng gửi đi (giống web)
@@ -82,6 +90,7 @@ object Sync {
         "resume" -> Resume.map()
         "follows" -> JSONArray(Store.followsJson)
         "profile" -> runCatching { JSONObject(Store.profileJson) }.getOrDefault(JSONObject())
+        "bfav" -> JSONArray().apply { Store.favorites.filter { Bili.isBili(it) }.mapNotNull(::biliToWire).forEach { put(it) } }
         else -> JSONObject().apply { Layout.KEYS.forEach { put(it, Store.layoutRaw(it)) } }
     }
 
@@ -109,6 +118,10 @@ object Sync {
                     }
                     "follows" -> Follows.setFromRemote(it.optJSONArray("v"))
                     "layout.app" -> it.optJSONObject("v")?.let { o -> Layout.KEYS.forEach { key -> Store.setLayoutRaw(key, o.optString(key)) } }
+                    "bfav" -> {
+                        val bl = it.optJSONArray("v")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o -> Bili.card(o) } } } ?: emptyList()
+                        Store.setFavorites(Store.favorites.filterNot { c -> Bili.isBili(c) } + bl)
+                    }
                     "profile" -> {
                         Store.profileJson = (it.optJSONObject("v") ?: JSONObject()).toString()
                         profileChanged = true

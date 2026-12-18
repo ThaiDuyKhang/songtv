@@ -32,7 +32,8 @@ object Store {
         val exists = isFav(ch.id)
         favorites = if (exists) favorites.filterNot { it.id == ch.id } else listOf(ch) + favorites
         prefs.edit().putString("fav", toJson(favorites)).apply()
-        Sync.markDirty("fav")
+        // video Bilibili đồng bộ riêng (khoá "bfav", dùng chung với web)
+        Sync.markDirty(if (Bili.isBili(ch)) "bfav" else "fav")
         return !exists
     }
 

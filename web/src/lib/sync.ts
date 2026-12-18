@@ -2,6 +2,7 @@
  * Tài khoản SóngTV: đăng nhập trên cầu nối, đồng bộ dữ liệu giữa web / điện thoại / TV.
  * Mỗi khoá có thời điểm sửa (t); bên nào sửa sau thì thắng (riêng "resume" gộp từng video).
  */
+import { getBiliFavs, setBiliFavs, subscribeBiliFavs, type BiliFav } from './biliFav'
 import { getProfile, setProfile, subscribeProfile, type Profile } from './profile'
 import { useSyncExternalStore } from 'react'
 import { getBridgeBase } from './bili'
@@ -16,8 +17,8 @@ const LS_USER = 'songtv.acc.user'
 const LS_T = 'songtv.sync.t'
 const LS_LAST = 'songtv.sync.last'
 
-type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web' | 'profile'
-const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web', 'profile']
+type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web' | 'profile' | 'bfav'
+const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web', 'profile', 'bfav']
 type Item = { v: unknown; t: number }
 
 function ls(key: string) {
@@ -75,6 +76,8 @@ function getLocal(k: Key): unknown {
       return getAllLayout()
     case 'profile':
       return getProfile()
+    case 'bfav':
+      return getBiliFavs()
   }
 }
 
@@ -96,6 +99,7 @@ function applyRemote(items: Record<string, Item>) {
       else if (k === 'follows') setFollows((it.v as never) || [])
       else if (k === 'layout.web') setAllLayout((it.v as never) || {})
       else if (k === 'profile') setProfile((it.v as Profile) || {})
+      else if (k === 'bfav') setBiliFavs((it.v as BiliFav[]) || [])
       times[k] = it.t
     }
     lsSet(LS_T, JSON.stringify(times))
@@ -220,6 +224,7 @@ export function startSync() {
   })
   subscribeLayout(() => markDirty('layout.web'))
   subscribeProfile(() => markDirty('profile'))
+  subscribeBiliFavs(() => markDirty('bfav'))
   subscribeFollows(() => markDirty('follows'))
   subscribeResume(() => markDirty('resume'))
   void syncNow()

@@ -379,12 +379,14 @@ fun CountriesScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester
 @Composable
 fun LibraryScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
     var tab by remember { mutableStateOf(0) }
-    val list = remember(data.version, tab) { data.visible(if (tab == 0) Store.favorites else Store.recent) }
+    // Đã xem: thêm video Bilibili đang xem dở trên web / máy khác (đồng bộ "resume")
+    val recentAll = remember(data.version) { Store.recent.let { r -> r + vn.songtv.app.Resume.continueList().filter { c -> r.none { it.id == c.id } } } }
+    val list = remember(data.version, tab) { data.visible(if (tab == 0) Store.favorites else recentAll) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Của tôi", "Giữ OK trên một kênh bất kỳ để thêm / bỏ yêu thích")
         Row(Modifier.padding(start = Tv.ContentStart, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvChip("Yêu thích · ${Store.favorites.size}", tab == 0, { tab = 0 })
-            TvChip("Đã xem · ${Store.recent.size}", tab == 1, { tab = 1 })
+            TvChip("Đã xem · ${recentAll.size}", tab == 1, { tab = 1 })
         }
         if (list.isEmpty()) {
             Text(

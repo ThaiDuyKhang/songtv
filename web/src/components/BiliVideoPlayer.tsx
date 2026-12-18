@@ -1,6 +1,7 @@
+import { toggleBiliFav, useBiliFavs } from '../lib/biliFav'
 import { getResume, resumeKey, saveResume } from '../lib/resume'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ExternalLink, ListVideo, Loader2, Lock, LogIn, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
+import { ChevronLeft, ExternalLink, Heart, ListVideo, Loader2, Lock, LogIn, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import {
   BiliError,
   biliApi,
@@ -42,6 +43,7 @@ export function BiliVideoPlayer({
   const [quality, setQuality] = useState('auto')
   const [round, setRound] = useState(0)
   const [showDesc, setShowDesc] = useState(false)
+  const favs = useBiliFavs()
 
   // khoá cuộn trang phía sau khi trình phát đang mở
   useEffect(() => {
@@ -291,6 +293,7 @@ export function BiliVideoPlayer({
   const next = idx >= 0 ? parts[idx + 1] : undefined
   const title = detail?.title || target.title || 'Bilibili'
   const partTitle = parts.length > 1 && idx >= 0 ? parts[idx].title : ''
+  const liked = !!detail && favs.some((f) => f.id === detail.id && f.kind === detail.kind && (detail.kind !== 'ogv' || f.ep === partId))
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950">
@@ -308,6 +311,26 @@ export function BiliVideoPlayer({
             {partTitle ? ` · ${partTitle}` : ''}
           </p>
         </div>
+        {detail && (
+          <button
+            onClick={() =>
+              toggleBiliFav({
+                kind: detail.kind,
+                id: detail.id,
+                ep: detail.kind === 'ogv' ? partId : '',
+                title: detail.kind === 'ogv' && partTitle ? `${detail.title} · ${partTitle}` : detail.title,
+                cover: parts[idx]?.cover || detail.cover,
+                author: detail.author?.name || '',
+              })
+            }
+            aria-pressed={liked}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              liked ? 'bg-gold-500 text-ink-950' : 'bg-white/10 text-chalk-100 hover:bg-white/20'
+            }`}
+          >
+            <Heart size={14} fill={liked ? 'currentColor' : 'none'} /> {liked ? 'Đã thích' : 'Thích'}
+          </button>
+        )}
         {detail?.url && (
           <a
             href={detail.url}

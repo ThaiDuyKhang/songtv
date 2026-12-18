@@ -271,7 +271,15 @@ export default function App() {
         )}
         {view === 'bili' && <Bilibili onOpenSettings={() => setView('settings')} req={biliReq} />}
         {view === 'settings' && <Settings />}
-        {view === 'library' && <Library onPlay={openChannel} onBrowse={() => setView('browse')} tabReq={libTab} />}
+        {view === 'library' && <Library
+            onPlay={openChannel}
+            onBrowse={() => setView('browse')}
+            tabReq={libTab}
+            onBili={(t) => {
+              setBiliReq({ kind: 'video', target: t, n: Date.now() })
+              setView('bili')
+            }}
+          />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
       </main>
 
