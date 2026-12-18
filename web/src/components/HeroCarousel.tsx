@@ -7,10 +7,10 @@ import { isFav, toggleFav, useStore } from '../lib/store'
 import { isBridgeConfigured } from '../lib/bili'
 import { biliApi, cardTarget, type BiliCard, type BiliTarget } from '../lib/biliVideo'
 import { BiliVideoPlayer } from './BiliVideoPlayer'
+import { useSite } from '../lib/site'
 
 type Slide = { kind: 'tv'; ch: Channel } | { kind: 'bili'; card: BiliCard }
 
-const DURATION = 8000
 
 /** Kênh quốc gia lên banner trước (theo thứ tự), sau đó tới kênh nhiều nguồn nhất. */
 const NATIONAL = [/^VTV ?1\b/i, /^HTV ?7\b/i, /^VTV ?3\b/i, /^HTV ?9\b/i, /^VTV ?6\b|^VTV ?Cần Thơ/i, /^VTV ?2\b/i, /^HTV ?2\b/i, /^THVL ?1\b|^Vĩnh Long ?1|^Vinh Long TV ?1/i, /^VTC ?1\b/i]
@@ -30,9 +30,11 @@ function pickChannels(vn: Channel[], n: number): Channel[] {
 }
 
 /** Ảnh nền + hàng ảnh nhỏ của một slide. */
-function Backdrop({ s, active }: { s: Slide; active: boolean }) {
+function Backdrop({ s, active, fit, zoom }: { s: Slide; active: boolean; fit: string; zoom: boolean }) {
   const [portrait, setPortrait] = useState(false)
   const [failed, setFailed] = useState(false)
+  // ảnh dọc: phủ kín khung (mặc định) hoặc nền mờ + poster bên phải (Cài đặt → Hero trang chủ)
+  const poster = portrait && fit === 'poster'
   if (s.kind === 'bili') {
     return (
       <div className={`absolute inset-0 transition-opacity duration-1000 ${active ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!active}>
@@ -42,9 +44,11 @@ function Backdrop({ s, active }: { s: Slide; active: boolean }) {
           alt=""
           referrerPolicy="no-referrer"
           onLoad={(e) => setPortrait(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 0.9)}
-          className={`absolute inset-0 h-full w-full object-cover ${portrait ? 'scale-125 blur-2xl brightness-[.55]' : active ? 'hero-kenburns' : ''}`}
+          className={`absolute inset-0 h-full w-full object-cover ${
+            poster ? 'scale-125 blur-2xl brightness-[.55]' : `${portrait ? 'object-[50%_22%]' : ''} ${active && zoom ? 'hero-kenburns' : ''}`
+          }`}
         />
-        {portrait && (
+        {poster && (
           <img
             src={s.card.cover}
             alt=""
@@ -72,7 +76,7 @@ function Backdrop({ s, active }: { s: Slide; active: boolean }) {
           src={logo}
           alt=""
           onError={() => setFailed(true)}
-          className={`absolute right-[7%] top-1/2 hidden max-h-[46%] w-[34%] -translate-y-1/2 object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,.6)] md:block ${active ? 'hero-float' : ''}`}
+          className={`absolute right-[7%] top-1/2 hidden max-h-[46%] w-[34%] -translate-y-1/2 object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,.6)] md:block ${active && zoom ? 'hero-float' : ''}`}
         />
       ) : (
         <span className="absolute right-[7%] top-1/2 hidden -translate-y-1/2 font-title text-[clamp(4rem,11vw,10rem)] font-black tracking-tighter text-white/15 md:block">
@@ -100,6 +104,11 @@ function Thumb({ s }: { s: Slide }) {
  */
 export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay: (ch: Channel) => void; onOpenBili: () => void }) {
   useStore()
+  const site = useSite()
+  const mode = site.heroMode || 'both'
+  const zoom = site.heroZoom !== '0'
+  const DURATION = (parseInt(site.heroInterval, 10) || 8) * 1000
+  const count = parseInt(site.heroCount, 10) || 10
   const [bili, setBili] = useState<BiliCard[]>([])
   const [idx, setIdx] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -108,7 +117,7 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
 
   // phim / anime mới cập nhật + phim lồng tiếng từ bilibili.tv
   useEffect(() => {
-    if (!isBridgeConfigured()) return
+    if (!isBridgeConfigured() || mode === 'tv') return
     let alive = true
     Promise.allSettled([biliApi.row('timeline'), biliApi.row('kw:lồng tiếng')]).then((r) => {
       if (!alive) return
@@ -117,23 +126,24 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
         r[i].status === 'fulfilled'
           ? (r[i] as PromiseFulfilledResult<{ items: BiliCard[] }>).value.items.filter((c) => c.cover && !seen.has(c.id) && seen.add(c.id)).slice(0, n)
           : []
-      setBili([...take(0, 4), ...take(1, 3)])
+      setBili([...take(0, 10), ...take(1, 10)])
     })
     return () => {
       alive = false
     }
-  }, [])
+  }, [mode])
 
   const slides: Slide[] = useMemo(() => {
-    const tv = pickChannels(vn, 4).map((ch) => ({ kind: 'tv' as const, ch }))
-    const bl = bili.map((card) => ({ kind: 'bili' as const, card }))
+    const tv = mode === 'movies' ? [] : pickChannels(vn, mode === 'tv' ? count : Math.ceil(count / 2)).map((ch) => ({ kind: 'tv' as const, ch }))
+    const bl = mode === 'tv' ? [] : bili.map((card) => ({ kind: 'bili' as const, card }))
     const out: Slide[] = []
-    for (let i = 0; i < Math.max(tv.length, bl.length); i++) {
+    for (let i = 0; i < Math.max(tv.length, bl.length) && out.length < count; i++) {
       if (bl[i]) out.push(bl[i])
-      if (tv[i]) out.push(tv[i])
+      if (tv[i] && out.length < count) out.push(tv[i])
     }
-    return out
-  }, [vn, bili])
+    // chỉ phim mà cầu nối lỗi → vẫn có kênh để banner không trống
+    return out.length ? out : pickChannels(vn, count).map((ch) => ({ kind: 'tv' as const, ch }))
+  }, [vn, bili, mode, count])
 
   const n = slides.length
   const cur = n ? idx % n : 0
@@ -144,7 +154,7 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
     if (n < 2 || paused || target) return
     const t = window.setTimeout(() => setIdx((i) => (i + 1) % n), DURATION)
     return () => window.clearTimeout(t)
-  }, [cur, n, paused, target])
+  }, [cur, n, paused, target, DURATION])
   useEffect(() => {
     const v = () => setPaused(document.hidden)
     document.addEventListener('visibilitychange', v)
@@ -172,7 +182,7 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
       aria-roledescription="carousel"
     >
       {slides.map((x, i) => (
-        <Backdrop key={x.kind === 'tv' ? `tv:${x.ch.id}` : `bili:${x.card.id}`} s={x} active={i === cur} />
+        <Backdrop key={x.kind === 'tv' ? `tv:${x.ch.id}` : `bili:${x.card.id}`} s={x} active={i === cur} fit={site.heroFit} zoom={zoom} />
       ))}
       {/* lớp tối như Netflix: trái → phải và dưới → trên, hoà vào nền trang */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#05070e_0%,rgba(5,7,14,.88)_28%,rgba(5,7,14,.35)_58%,rgba(5,7,14,.1)_100%)]" />
@@ -203,7 +213,9 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
           <p className="mt-3 line-clamp-2 text-[clamp(0.9rem,1.3vw,1.05rem)] text-chalk-200/90">
             {s.kind === 'tv'
               ? `Xem trực tiếp ${s.ch.n} miễn phí, ${s.ch.s.length} nguồn phát dự phòng — tự chuyển nguồn khi lỗi.`
-              : [s.card.author, s.card.views && `${s.card.views} lượt xem`, 'phụ đề / lồng tiếng Việt'].filter(Boolean).join(' · ')}
+              : [s.card.author, s.card.views && (/xem/i.test(s.card.views) ? s.card.views : `${s.card.views} lượt xem`), 'phụ đề / lồng tiếng Việt']
+                  .filter(Boolean)
+                  .join(' · ')}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button

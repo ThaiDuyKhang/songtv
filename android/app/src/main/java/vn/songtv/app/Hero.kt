@@ -8,7 +8,7 @@ import kotlinx.coroutines.coroutineScope
  * tự chuyển mỗi 8 giây. Dùng chung cho điện thoại (HomeTab) và Android TV (HomeScreen).
  */
 object Hero {
-    const val DURATION_MS = 8000L
+    val DURATION_MS get() = Site.info.heroIntervalMs
 
     private val NATIONAL = listOf(
         Regex("^VTV ?1\\b", RegexOption.IGNORE_CASE), Regex("^HTV ?7\\b", RegexOption.IGNORE_CASE),
@@ -38,18 +38,28 @@ object Hero {
         val b = async { runCatching { Bili.row("kw:lồng tiếng") }.getOrDefault(emptyList()) }
         val seen = HashSet<String>()
         val take = { l: List<Channel>, n: Int -> l.filter { it.logo.isNotBlank() && seen.add(it.id) }.take(n) }
-        take(a.await(), 4) + take(b.await(), 3)
+        take(a.await(), 10) + take(b.await(), 10)
     }
 
-    /** Xen kẽ: phim, kênh, phim, kênh… */
+    /** Theo Cài đặt → Hero trang chủ: cả hai (xen kẽ phim, kênh…), chỉ kênh, chỉ phim; tối đa heroCount slide. */
     fun mix(vn: List<Channel>, bili: List<Channel>): List<Channel> {
-        val tv = channels(vn)
-        val out = ArrayList<Channel>()
-        for (i in 0 until maxOf(tv.size, bili.size)) {
-            bili.getOrNull(i)?.let(out::add)
-            tv.getOrNull(i)?.let(out::add)
+        val info = Site.info
+        val count = info.heroCount
+        val tv = when (info.heroMode) {
+            "movies" -> emptyList()
+            "tv" -> channels(vn, count)
+            else -> channels(vn, (count + 1) / 2)
         }
-        return out
+        val bl = if (info.heroMode == "tv") emptyList() else bili
+        val out = ArrayList<Channel>()
+        var i = 0
+        while (i < maxOf(tv.size, bl.size) && out.size < count) {
+            bl.getOrNull(i)?.let(out::add)
+            if (out.size < count) tv.getOrNull(i)?.let(out::add)
+            i++
+        }
+        // chỉ phim mà cầu nối lỗi → vẫn có kênh để banner không trống
+        return out.ifEmpty { channels(vn, count) }
     }
 
     /** Màu nền theo kênh (như web hueFor). */

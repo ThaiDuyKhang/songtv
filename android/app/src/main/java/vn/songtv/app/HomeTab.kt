@@ -62,7 +62,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         var heroBili: List<Channel> = emptyList()
         val paintHero = { hero.setSlides(Hero.mix(heroVn, heroBili)) }
         act.lifecycleScope.launch {
-            heroBili = runCatching { Hero.bili() }.getOrDefault(emptyList())
+            heroBili = if (Site.info.heroMode == "tv") emptyList() else runCatching { Hero.bili() }.getOrDefault(emptyList())
             paintHero()
         }
         for (it in Layout.arrange("home", Layout.HOME) { it.id }) when (it.id) {

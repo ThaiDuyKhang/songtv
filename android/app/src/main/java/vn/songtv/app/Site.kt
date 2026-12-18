@@ -20,6 +20,13 @@ object Site {
         val tagline: String = "",
         val logo: String = "",
         val canEdit: Boolean = false,
+        /** Hero trang chủ (Cài đặt → Hero trang chủ trên web): both | tv | movies */
+        val heroMode: String = "both",
+        /** Ảnh dọc: cover (phủ kín) | poster (nền mờ + poster bên phải) */
+        val heroFit: String = "cover",
+        val heroZoom: Boolean = true,
+        val heroIntervalMs: Long = 8000,
+        val heroCount: Int = 10,
     ) {
         val brand get() = "$name$accent".ifBlank { "AnTV" }
     }
@@ -46,6 +53,11 @@ object Site {
         tagline = o.optString("tagline"),
         logo = o.optString("logo"),
         canEdit = edit,
+        heroMode = o.optString("heroMode", "both").ifBlank { "both" },
+        heroFit = o.optString("heroFit", "cover").ifBlank { "cover" },
+        heroZoom = o.optString("heroZoom", "1") != "0",
+        heroIntervalMs = (o.optString("heroInterval", "8").toLongOrNull() ?: 8L).coerceIn(3, 30) * 1000,
+        heroCount = (o.optString("heroCount", "10").toIntOrNull() ?: 10).coerceIn(2, 20),
     )
 
     /** Tải lại từ cầu nối (lúc mở app, khi đăng nhập / đăng xuất). Lỗi thì giữ bản đã lưu. */

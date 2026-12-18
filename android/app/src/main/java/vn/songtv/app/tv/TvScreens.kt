@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,8 +81,11 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
     // Hero kiểu Netflix (giống web): phim mới Bilibili xen kẽ kênh VN lớn, tự chuyển 8 giây.
     // Di chuyển trên hàng kênh → banner hiện kênh đang chọn; đứng yên 8 giây → quay lại tự chuyển.
     var heroBili by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    LaunchedEffect(Unit) { heroBili = runCatching { vn.songtv.app.Hero.bili() }.getOrDefault(emptyList()) }
-    val slides = remember(data.vn, heroBili) { vn.songtv.app.Hero.mix(data.vn, heroBili) }
+    val heroCfg = vn.songtv.app.Site.info
+    LaunchedEffect(heroCfg.heroMode) {
+        heroBili = if (heroCfg.heroMode == "tv") emptyList() else runCatching { vn.songtv.app.Hero.bili() }.getOrDefault(emptyList())
+    }
+    val slides = remember(data.vn, heroBili, heroCfg) { vn.songtv.app.Hero.mix(data.vn, heroBili) }
     var idx by remember { mutableStateOf(0) }
     var focusMoves by remember { mutableStateOf(0) }
     var showFocus by remember { mutableStateOf(false) }
@@ -106,12 +110,30 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
         // ảnh nền tràn khung phía trên
         Box(Modifier.fillMaxWidth().height(380.dp)) {
             if (isBili) {
+                // ảnh dọc + "Nền mờ + poster": nền tối mờ, poster rõ bên phải; còn lại phủ kín khung, zoom chậm nếu bật
+                var portrait by remember(current!!.id) { mutableStateOf(false) }
+                val zoom = remember(current.id) { androidx.compose.animation.core.Animatable(1f) }
+                val posterMode = portrait && heroCfg.heroFit == "poster"
+                LaunchedEffect(current.id, heroCfg.heroZoom, posterMode) {
+                    zoom.snapTo(1f)
+                    if (heroCfg.heroZoom && !posterMode) zoom.animateTo(1.12f, tween(vn.songtv.app.Hero.DURATION_MS.toInt()))
+                }
                 coil.compose.AsyncImage(
-                    model = current!!.logo,
+                    model = current.logo,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    onSuccess = { st -> st.result.drawable.let { d -> portrait = d.intrinsicHeight > d.intrinsicWidth * 0.9 } },
+                    alpha = if (posterMode) 0.3f else 1f,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
                 )
+                if (posterMode) {
+                    coil.compose.AsyncImage(
+                        model = current.logo,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 90.dp, top = 20.dp).size(210.dp, 300.dp).clip(RoundedCornerShape(16.dp)),
+                    )
+                }
             } else {
                 Box(
                     Modifier

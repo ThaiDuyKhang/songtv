@@ -30,6 +30,12 @@ const DEFAULTS = {
   googleVerification: '',
   bingVerification: '',
   robots: 'index, follow',
+  // Hero trang chủ (web + app): both | tv | movies · ảnh dọc: cover (phủ kín) | poster (poster bên phải) · zoom 1/0 · giây mỗi slide · số slide
+  heroMode: 'both',
+  heroFit: 'cover',
+  heroZoom: '1',
+  heroInterval: '8',
+  heroCount: '10',
 }
 const KEYS = Object.keys(DEFAULTS)
 const LIMITS = { description: 300, keywords: 400, title: 120 }
@@ -54,6 +60,11 @@ function save(body) {
     cur[k] = v.slice(0, LIMITS[k] || 200)
   }
   if (cur.themeColor && !/^#[0-9a-f]{3,8}$/i.test(cur.themeColor)) cur.themeColor = DEFAULTS.themeColor
+  if (!['both', 'tv', 'movies'].includes(cur.heroMode)) cur.heroMode = DEFAULTS.heroMode
+  if (!['cover', 'poster'].includes(cur.heroFit)) cur.heroFit = DEFAULTS.heroFit
+  cur.heroZoom = cur.heroZoom === '0' ? '0' : '1'
+  cur.heroInterval = String(Math.min(30, Math.max(3, parseInt(cur.heroInterval, 10) || 8)))
+  cur.heroCount = String(Math.min(20, Math.max(2, parseInt(cur.heroCount, 10) || 10)))
   for (const k of ['siteUrl', 'logo', 'favicon', 'ogImage']) {
     if (cur[k] && !/^(https?:\/\/|\/site\/file\/)/.test(cur[k])) throw Object.assign(new Error(`"${k}" phải là địa chỉ http(s)`), { status: 400 })
   }

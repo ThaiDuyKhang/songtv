@@ -28,6 +28,8 @@ class HeroView(private val act: MainActivity) : FrameLayout(act) {
 
     private val back = ImageView(act).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val logo = ImageView(act).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+    /** Poster dọc khi chọn "Nền mờ + poster" trong Cài đặt → Hero trang chủ */
+    private val poster = ImageView(act).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
     private val badge = TextView(act)
     private val title = TextView(act)
     private val meta = TextView(act)
@@ -41,6 +43,13 @@ class HeroView(private val act: MainActivity) : FrameLayout(act) {
         setBackgroundColor(ContextCompat.getColor(act, R.color.ink_950))
         addView(back, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(logo, LayoutParams(act.dp(200), act.dp(120), Gravity.END or Gravity.TOP).apply { topMargin = act.dp(70); marginEnd = act.dp(24) })
+        addView(poster, LayoutParams(act.dp(120), act.dp(170), Gravity.END or Gravity.TOP).apply { topMargin = act.dp(36); marginEnd = act.dp(20) })
+        poster.clipToOutline = true
+        poster.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, act.dp(12).toFloat())
+            }
+        }
         // lớp tối: dưới → trên và trái → phải, hoà vào nền trang
         val ink = ContextCompat.getColor(act, R.color.ink_950)
         addView(View(act).apply {
@@ -124,10 +133,27 @@ class HeroView(private val act: MainActivity) : FrameLayout(act) {
         val ch = slides[cur]
         val bili = Bili.isBili(ch)
         // ảnh nền
+        val info = Site.info
+        poster.visibility = GONE
+        back.animate().cancel()
+        back.scaleX = 1f
+        back.scaleY = 1f
         if (bili) {
             back.background = null
-            back.load(ch.logo) { crossfade(500) }
             logo.visibility = GONE
+            back.load(ch.logo) {
+                crossfade(500)
+                listener(onSuccess = { _, r ->
+                    val d = r.drawable
+                    val portrait = d.intrinsicHeight > d.intrinsicWidth * 0.9
+                    if (portrait && info.heroFit == "poster") {
+                        // nền mờ (tối) + poster rõ bên phải
+                        back.alpha = 0.35f
+                        poster.setImageDrawable(d)
+                        poster.visibility = VISIBLE
+                    }
+                })
+            }
         } else {
             val h = Hero.hue(ch.id)
             back.setImageDrawable(null)
@@ -139,7 +165,10 @@ class HeroView(private val act: MainActivity) : FrameLayout(act) {
             logo.load(ch.logo) { crossfade(400); listener(onError = { _, _ -> logo.visibility = GONE }) }
         }
         back.alpha = 0.4f
-        back.animate().alpha(1f).setDuration(600).start()
+        back.animate().alpha(1f).setDuration(600).withEndAction {
+            // hiệu ứng zoom chậm (tắt được ở Cài đặt → Hero trang chủ)
+            if (info.heroZoom && bili && poster.visibility != VISIBLE) back.animate().scaleX(1.12f).scaleY(1.12f).setDuration(Hero.DURATION_MS).start()
+        }.start()
         // chữ
         badge.text = Hero.badge(ch)
         badge.setTextColor(if (bili) ContextCompat.getColor(act, R.color.ink_950) else Color.WHITE)

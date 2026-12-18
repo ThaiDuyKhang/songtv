@@ -20,6 +20,13 @@ export type SiteConfig = {
   googleVerification: string
   bingVerification: string
   robots: string
+  /** Hero trang chủ: both | tv | movies */
+  heroMode: string
+  /** Ảnh dọc: cover (phủ kín khung) | poster (nền mờ + poster bên phải) */
+  heroFit: string
+  heroZoom: string
+  heroInterval: string
+  heroCount: string
 }
 export const SITE_DEFAULTS: SiteConfig = {
   name: 'Sóng',
@@ -36,6 +43,11 @@ export const SITE_DEFAULTS: SiteConfig = {
   googleVerification: '',
   bingVerification: '',
   robots: 'index, follow',
+  heroMode: 'both',
+  heroFit: 'cover',
+  heroZoom: '1',
+  heroInterval: '8',
+  heroCount: '10',
 }
 
 const LS = 'songtv.site'
