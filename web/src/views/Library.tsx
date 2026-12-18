@@ -7,12 +7,20 @@ import { ChannelCard } from '../components/ChannelCard'
 export function Library({
   onPlay,
   onBrowse,
+  tabReq,
 }: {
   onPlay: (ch: Channel) => void
   onBrowse: () => void
+  tabReq?: { tab: 'fav' | 'recent'; n: number } | null
 }) {
   const { fav, recent } = useStore()
-  const [tab, setTab] = useState<'fav' | 'recent'>('fav')
+  const [tab, setTab] = useState<'fav' | 'recent'>(tabReq?.tab || 'fav')
+  // yêu cầu mở tab từ menu tài khoản (n đổi mỗi lần bấm)
+  const [seenTab, setSeenTab] = useState(tabReq?.n ?? 0)
+  if (tabReq && tabReq.n !== seenTab) {
+    setSeenTab(tabReq.n)
+    setTab(tabReq.tab)
+  }
   const list = tab === 'fav' ? fav : recent
 
   return (

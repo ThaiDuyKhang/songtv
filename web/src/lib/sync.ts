@@ -2,6 +2,7 @@
  * Tài khoản SóngTV: đăng nhập trên cầu nối, đồng bộ dữ liệu giữa web / điện thoại / TV.
  * Mỗi khoá có thời điểm sửa (t); bên nào sửa sau thì thắng (riêng "resume" gộp từng video).
  */
+import { getProfile, setProfile, subscribeProfile, type Profile } from './profile'
 import { useSyncExternalStore } from 'react'
 import { getBridgeBase } from './bili'
 import { getStore, replaceFav, replaceRecent, subscribeStore } from './store'
@@ -15,8 +16,8 @@ const LS_USER = 'songtv.acc.user'
 const LS_T = 'songtv.sync.t'
 const LS_LAST = 'songtv.sync.last'
 
-type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web'
-const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web']
+type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web' | 'profile'
+const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web', 'profile']
 type Item = { v: unknown; t: number }
 
 function ls(key: string) {
@@ -72,6 +73,8 @@ function getLocal(k: Key): unknown {
       return getFollows()
     case 'layout.web':
       return getAllLayout()
+    case 'profile':
+      return getProfile()
   }
 }
 
@@ -92,6 +95,7 @@ function applyRemote(items: Record<string, Item>) {
       else if (k === 'recent') replaceRecent((it.v as Channel[]) || [])
       else if (k === 'follows') setFollows((it.v as never) || [])
       else if (k === 'layout.web') setAllLayout((it.v as never) || {})
+      else if (k === 'profile') setProfile((it.v as Profile) || {})
       times[k] = it.t
     }
     lsSet(LS_T, JSON.stringify(times))
@@ -193,6 +197,12 @@ export async function signOut() {
   }
   lsSet(LS_TOKEN, '')
   lsSet(LS_USER, '')
+  // ảnh đại diện thuộc tài khoản: bỏ ở máy này để tài khoản sau không nhận nhầm
+  applying = true
+  setProfile({})
+  applying = false
+  times.profile = 0
+  lsSet(LS_T, JSON.stringify(times))
   setStatus({ user: '', state: 'off', message: '' })
 }
 
@@ -209,6 +219,7 @@ export function startSync() {
     prev = s
   })
   subscribeLayout(() => markDirty('layout.web'))
+  subscribeProfile(() => markDirty('profile'))
   subscribeFollows(() => markDirty('follows'))
   subscribeResume(() => markDirty('resume'))
   void syncNow()

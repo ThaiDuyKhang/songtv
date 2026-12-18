@@ -386,18 +386,22 @@ function Following({
 export function BiliVideos({
   user,
   channelReq,
+  sectionReq,
   onChannelConsumed,
   onOpen,
   onLogin,
 }: {
   user: BiliUser | null | undefined
+  /** Yêu cầu mở mục (Trang chủ / Kênh đang theo dõi) từ menu tài khoản. */
+  sectionReq?: { section: Section; n: number } | null
   /** Yêu cầu mở 1 kênh từ trình phát (n đổi mỗi lần bấm). */
   channelReq?: { id: string; name: string; n: number } | null
   onChannelConsumed?: () => void
   onOpen: (t: BiliTarget) => void
   onLogin: () => void
 }) {
-  const [section, setSection] = useState<Section>('explore')
+  const [section, setSection] = useState<Section>(sectionReq?.section || 'explore')
+  const [seenSection, setSeenSection] = useState(sectionReq?.n ?? 0)
   const [box, setBox] = useState('')
   const [query, setQuery] = useState('')
   const [channel, setChannel] = useState<{ id: string; name: string } | null>(() =>
@@ -408,6 +412,13 @@ export function BiliVideos({
   if (channelReq && channelReq.n !== seenReq) {
     setSeenReq(channelReq.n)
     setChannel({ id: channelReq.id, name: channelReq.name })
+  }
+  if (sectionReq && sectionReq.n !== seenSection) {
+    setSeenSection(sectionReq.n)
+    setSection(sectionReq.section)
+    setChannel(null)
+    setMoreRow(null)
+    setQuery('')
   }
   useEffect(() => {
     if (channelReq) onChannelConsumed?.()

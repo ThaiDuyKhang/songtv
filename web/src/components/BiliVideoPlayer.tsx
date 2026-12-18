@@ -43,6 +43,15 @@ export function BiliVideoPlayer({
   const [round, setRound] = useState(0)
   const [showDesc, setShowDesc] = useState(false)
 
+  // khoá cuộn trang phía sau khi trình phát đang mở
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [])
+
   // 1) Thông tin video + danh sách phần/tập
   useEffect(() => {
     let alive = true
@@ -50,6 +59,11 @@ export function BiliVideoPlayer({
       .detail(target)
       .then((d) => {
         if (!alive) return
+        // cầu nối không lấy được tiêu đề (trả "Video <số>") → dùng tiêu đề, ảnh, kênh từ thẻ vừa bấm
+        if (/^Video \d+$/.test(d.title) && target.title) {
+          const t = target.title
+          d = { ...d, title: t, parts: d.parts.map((p) => (/^Video \d+$/.test(p.title) ? { ...p, title: t } : p)) }
+        }
         setDetail(d)
         setPartId(d.current || d.parts[0]?.id || '')
       })
@@ -276,7 +290,7 @@ export function BiliVideoPlayer({
   const partTitle = parts.length > 1 && idx >= 0 ? parts[idx].title : ''
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950">
+    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950">
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-ink-950/90 px-3 py-2.5 backdrop-blur sm:px-4">
         <button
           onClick={onClose}

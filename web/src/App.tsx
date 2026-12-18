@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
 import { brandName, siteAsset, useSite } from './lib/site'
+import { AccountMenu, type AccountNav } from './components/AccountMenu'
 import type { CatalogIndex, Channel, SearchRow } from './lib/types'
 import { findChannel, loadCountry, loadFeatured, loadIndex, loadLogos, loadSearchRows } from './lib/catalog'
 import { useStore } from './lib/store'
@@ -31,6 +32,7 @@ export default function App() {
   useLayout()
   const nav = arrange('nav', NAV, (n) => n.id)
   const site = useSite()
+  const [libTab, setLibTab] = useState<{ tab: 'fav' | 'recent'; n: number } | null>(null)
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
     const h = typeof location !== 'undefined' ? location.hash.replace('#', '') : ''
@@ -46,6 +48,20 @@ export default function App() {
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [biliReq, setBiliReq] = useState<BiliReq | null>(null)
+  // menu tài khoản ở thanh trên → mở đúng trang
+  const accountNav = (to: AccountNav) => {
+    if (to === 'fav' || to === 'recent') {
+      setLibTab({ tab: to, n: Date.now() })
+      setView('library')
+    } else if (to === 'bili') {
+      setBiliReq({ kind: 'login', n: Date.now() })
+      setView('bili')
+    } else if (to === 'continue' || to === 'following') {
+      setBiliReq({ kind: 'section', section: to === 'following' ? 'following' : 'explore', n: Date.now() })
+      setView('bili')
+    } else setView('settings')
+    window.scrollTo({ top: 0 })
+  }
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<SearchRow[] | null>(null)
   const [results, setResults] = useState<SearchRow[]>([])
@@ -217,6 +233,7 @@ export default function App() {
             <Search size={15} className="shrink-0" />
             <span className="min-w-0 truncate">Tìm kênh TV, kênh hoặc video Bilibili…</span>
           </button>
+          <AccountMenu onNav={accountNav} />
           <button
             onClick={() => setView('settings')}
             aria-label="Cài đặt"
@@ -254,7 +271,7 @@ export default function App() {
         )}
         {view === 'bili' && <Bilibili onOpenSettings={() => setView('settings')} req={biliReq} />}
         {view === 'settings' && <Settings />}
-        {view === 'library' && <Library onPlay={openChannel} onBrowse={() => setView('browse')} />}
+        {view === 'library' && <Library onPlay={openChannel} onBrowse={() => setView('browse')} tabReq={libTab} />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
       </main>
 

@@ -10,26 +10,46 @@ import { BiliVideos } from './BiliVideos'
 export type BiliReq =
   | { kind: 'channel'; id: string; name: string; n: number }
   | { kind: 'video'; target: BiliTarget; n: number }
+  | { kind: 'section'; section: 'explore' | 'following'; n: number }
+  | { kind: 'login'; n: number }
 
 export function Bilibili({ onOpenSettings, req }: { onOpenSettings: () => void; req?: BiliReq | null }) {
   const [user, setUser] = useState<BiliUser | null | undefined>(undefined)
   const [loginOpen, setLoginOpen] = useState(false)
   const [target, setTarget] = useState<BiliTarget | null>(null)
   const [channelReq, setChannelReq] = useState<{ id: string; name: string; n: number } | null>(null)
+  const [sectionReq, setSectionReq] = useState<{ section: 'explore' | 'following'; n: number } | null>(
+    req?.kind === 'section' ? { section: req.section, n: req.n } : null,
+  )
   const [bridgeError, setBridgeError] = useState('')
   // Yêu cầu từ ô tìm kiếm ở thanh trên: mở kênh hoặc video
   const [seenReq, setSeenReq] = useState(0)
+  const [wantLogin, setWantLogin] = useState(req?.kind === 'login')
   if (req && req.n !== seenReq) {
     setSeenReq(req.n)
     if (req.kind === 'channel') setChannelReq({ id: req.id, name: req.name, n: req.n })
+    else if (req.kind === 'section') setSectionReq({ section: req.section, n: req.n })
+    else if (req.kind === 'login') {
+      // mở từ menu tài khoản: chưa đăng nhập Bilibili thì bật hộp đăng nhập (đang kiểm tra thì chờ kết quả)
+      if (user === null) setLoginOpen(true)
+      else if (user === undefined) setWantLogin(true)
+    }
     else setTarget(req.target)
+  }
+
+  if (wantLogin && user !== undefined) {
+    setWantLogin(false)
+    if (user === null) setLoginOpen(true)
   }
 
   useEffect(() => {
     let alive = true
     biliApi
       .me('tv')
-      .then((r) => alive && setUser(r.login ? r.user || null : null))
+      .then((r) => {
+        if (!alive) return
+        setUser(r.login ? r.user || null : null)
+      })
       .catch((e: Error) => {
         if (!alive) return
         setUser(null)
@@ -104,6 +124,7 @@ export function Bilibili({ onOpenSettings, req }: { onOpenSettings: () => void; 
         key={user?.id || 'guest'}
         user={user}
         channelReq={channelReq}
+        sectionReq={sectionReq}
         onChannelConsumed={clearChannelReq}
         onOpen={setTarget}
         onLogin={() => setLoginOpen(true)}
