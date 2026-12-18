@@ -66,7 +66,18 @@ export type BiliPlay = {
 }
 
 /** Thứ cần mở: video UGC, phim/anime (season + tập), hoặc video bilibili.com (BV + phần). */
-export type BiliTarget = { site: BiliSite; kind: 'ugc' | 'ogv'; id: string; ep?: string; p?: number; title?: string }
+export type BiliTarget = {
+  site: BiliSite
+  kind: 'ugc' | 'ogv'
+  id: string
+  ep?: string
+  p?: number
+  /** Thông tin từ thẻ vừa bấm — dùng khi cầu nối không lấy được */
+  title?: string
+  cover?: string
+  author?: string
+  authorId?: string
+}
 
 export type Page<T> = {
   items: T[]
@@ -280,6 +291,9 @@ export const cardTarget = (c: BiliCard): BiliTarget => ({
   id: c.id,
   ep: c.ep || undefined,
   title: c.title,
+  cover: c.cover,
+  author: c.author,
+  authorId: c.authorId,
 })
 
 /** Các hàng video Bilibili (khớp ROWS của cầu nối) — người dùng đổi thứ tự / ẩn ở Cài đặt. */

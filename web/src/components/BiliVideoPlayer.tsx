@@ -59,11 +59,14 @@ export function BiliVideoPlayer({
       .detail(target)
       .then((d) => {
         if (!alive) return
-        // cầu nối không lấy được tiêu đề (trả "Video <số>") → dùng tiêu đề, ảnh, kênh từ thẻ vừa bấm
+        // cầu nối không lấy được thông tin (tiêu đề "Video <số>", không ảnh, không kênh) → dùng từ thẻ vừa bấm
         if (/^Video \d+$/.test(d.title) && target.title) {
           const t = target.title
           d = { ...d, title: t, parts: d.parts.map((p) => (/^Video \d+$/.test(p.title) ? { ...p, title: t } : p)) }
         }
+        if (!d.cover && target.cover) d = { ...d, cover: target.cover }
+        if (!d.author?.name && target.author)
+          d = { ...d, author: { id: d.author?.id || target.authorId || '', name: target.author, face: d.author?.face || '' } }
         setDetail(d)
         setPartId(d.current || d.parts[0]?.id || '')
       })
