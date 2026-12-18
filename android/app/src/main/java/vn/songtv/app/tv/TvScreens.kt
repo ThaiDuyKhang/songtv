@@ -109,12 +109,21 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
 
     Box(Modifier.fillMaxSize().background(Tv.Background)) {
         // hero là mục đầu của danh sách: bấm xuống các hàng là banner trôi lên, không che hàng
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        // mới mở: TV đặt focus vào hàng đầu làm danh sách cuộn xuống → kéo về đầu để thấy trọn banner
+        LaunchedEffect(rows.isNotEmpty()) {
+            if (rows.isNotEmpty()) {
+                kotlinx.coroutines.delay(350)
+                listState.scrollToItem(0)
+            }
+        }
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(bottom = 60.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "hero") {
-                Box(Modifier.fillMaxWidth().height(330.dp).clipToBounds()) {
+                Box(Modifier.fillMaxWidth().height(310.dp).clipToBounds()) {
                       if (isBili) {
                           // ảnh dọc + "Nền mờ + poster": nền tối mờ, poster rõ bên phải; còn lại phủ kín khung
                           var portrait by remember(current!!.id) { mutableStateOf(false) }
