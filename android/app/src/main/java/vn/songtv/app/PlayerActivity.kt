@@ -110,6 +110,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnAudio: TextView
     private lateinit var btnAspect: TextView
     private lateinit var gestureHint: TextView
+    private var seekAcc = 0
+    private var lastDoubleTap = 0L
     private lateinit var errorBox: View
     private lateinit var errorText: TextView
     private lateinit var sidePanel: View
@@ -1041,7 +1043,17 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                toggleFullscreen()
+                // Video có độ dài (Bilibili…): chạm 2 lần bên trái / phải để tua lùi / tới 10 giây (giống web);
+                // chạm 2 lần ở giữa hoặc khi xem kênh live: phóng to toàn màn hình
+                val third = touchLayer.width / 3f
+                if (isVod() && (e.x < third || e.x > third * 2)) {
+                    val fwd = e.x > third * 2
+                    val now = System.currentTimeMillis()
+                    seekAcc = if (now - lastDoubleTap < 1200 && (seekAcc > 0) == fwd) seekAcc + (if (fwd) 10 else -10) else if (fwd) 10 else -10
+                    lastDoubleTap = now
+                    seekBy(if (fwd) 10_000 else -10_000)
+                    showHint(if (fwd) R.drawable.ic_next else R.drawable.ic_prev, "${if (seekAcc > 0) "+" else "−"}${abs(seekAcc)} giây")
+                } else toggleFullscreen()
                 return true
             }
 
