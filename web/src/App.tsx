@@ -142,10 +142,10 @@ export default function App() {
   return (
     <div className="min-h-screen bg-ink-950 text-chalk-100">
       {/* Rail desktop */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[78px] flex-col items-center gap-2 border-r border-white/[0.06] bg-ink-900/80 py-5 backdrop-blur lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[78px] flex-col items-center gap-2 border-r border-white/[0.06] bg-ink-900/80 py-5 backdrop-blur lg:flex">
         <button
           onClick={() => setView('home')}
-          className="mb-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl bg-gold-500 text-ink-950 shadow-glow"
+          className={`mb-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl text-ink-950 ${site.logo ? 'ring-1 ring-white/15' : 'bg-gold-500 shadow-glow'}`}
           aria-label={brandName(site)}
         >
           {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={20} />}
@@ -185,7 +185,7 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-lg lg:pl-[78px]">
         <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3">
           <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden" aria-label={brandName(site)}>
-            <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gold-500 text-ink-950">
+            <span className={`flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl text-ink-950 ${site.logo ? 'ring-1 ring-white/15' : 'bg-gold-500'}`}>
               {site.logo ? <img src={siteAsset(site.logo)} alt="" className="h-full w-full object-cover" /> : <Tv size={17} />}
             </span>
           </button>
