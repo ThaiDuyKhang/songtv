@@ -76,9 +76,21 @@ object Site {
         }
     }
 
+    /** Báo giao diện vẽ lại (đổi ảnh đại diện, đăng nhập / đăng xuất). */
+    var rev by mutableStateOf(0)
+        private set
+
+    fun notifyChanged() {
+        rev++
+        onChanged?.invoke()
+    }
+
     /** Đăng xuất: bỏ quyền quản trị ngay, không chờ mạng. */
     fun dropAdmin() {
-        if (!info.canEdit) return
+        if (!info.canEdit) {
+            notifyChanged()
+            return
+        }
         info = info.copy(canEdit = false)
         Store.siteJson = runCatching { JSONObject(Store.siteJson).put("canEdit", false).toString() }.getOrDefault("{}")
         onChanged?.invoke()

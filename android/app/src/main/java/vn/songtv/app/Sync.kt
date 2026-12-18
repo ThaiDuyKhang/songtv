@@ -27,7 +27,7 @@ import java.net.URL
  * Mỗi khoá có thời điểm sửa; bên sửa sau thắng (riêng "resume" gộp từng video). Cùng giao thức với web.
  */
 object Sync {
-    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app")
+    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app", "profile")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val main = Handler(Looper.getMainLooper())
     private val lock = Mutex()
@@ -81,10 +81,12 @@ object Sync {
         "recent" -> JSONArray().apply { tvOnly(Store.recent).forEach { put(chanToWire(it)) } }
         "resume" -> Resume.map()
         "follows" -> JSONArray(Store.followsJson)
+        "profile" -> runCatching { JSONObject(Store.profileJson) }.getOrDefault(JSONObject())
         else -> JSONObject().apply { Layout.KEYS.forEach { put(it, Store.layoutRaw(it)) } }
     }
 
     private fun apply(items: JSONObject) {
+        var profileChanged = false
         applying = true
         try {
             for (k in KEYS) {
@@ -107,12 +109,18 @@ object Sync {
                     }
                     "follows" -> Follows.setFromRemote(it.optJSONArray("v"))
                     "layout.app" -> it.optJSONObject("v")?.let { o -> Layout.KEYS.forEach { key -> Store.setLayoutRaw(key, o.optString(key)) } }
+                    "profile" -> {
+                        Store.profileJson = (it.optJSONObject("v") ?: JSONObject()).toString()
+                        profileChanged = true
+                    }
                 }
                 Store.setSyncTime(k, t)
             }
         } finally {
             applying = false
         }
+        // ảnh đại diện từ máy khác → vẽ lại thanh trên (giao diện ở luồng chính)
+        if (profileChanged) main.post { Site.notifyChanged() }
         onChanged?.invoke()
     }
 
@@ -194,13 +202,19 @@ object Sync {
         Store.accToken = d.optString("token")
         Store.accUser = d.optString("username")
         syncNow()
+        // tài khoản mới: gán ảnh đại diện mặc định (giống web)
+        if (create && !Store.profileJson.contains("avatar")) Avatars.set(Avatars.default(Store.accUser))
         Site.refresh()
+        Site.notifyChanged()
     }
 
     suspend fun signOut() {
         runCatching { call("logout", JSONObject()) }
         Store.accToken = ""
         Store.accUser = ""
+        // ảnh đại diện thuộc tài khoản: bỏ ở máy này
+        Store.profileJson = "{}"
+        Store.setSyncTime("profile", 0)
         Site.dropAdmin()
     }
 

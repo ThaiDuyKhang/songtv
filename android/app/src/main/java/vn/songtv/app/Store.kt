@@ -63,6 +63,11 @@ object Store {
     fun syncTime(key: String) = prefs.getLong("sync_t_$key", 0L)
     fun setSyncTime(key: String, t: Long) = prefs.edit().putLong("sync_t_$key", t).apply()
 
+    /** Hồ sơ tài khoản (ảnh đại diện) — đồng bộ khoá "profile", dùng chung với web. */
+    var profileJson: String
+        get() = prefs.getString("profile", "{}") ?: "{}"
+        set(v) = prefs.edit().putString("profile", v).apply()
+
     /** Thương hiệu / quyền quản trị lấy từ cầu nối (xem Site.kt). */
     var siteJson: String
         get() = prefs.getString("site", "{}") ?: "{}"

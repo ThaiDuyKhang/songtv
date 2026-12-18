@@ -55,19 +55,6 @@ class SettingsTab(private val act: MainActivity, root: View) {
             act.toast("Đang tải lại danh sách kênh…")
         }
 
-        section("Tài khoản ${Site.brand}")
-        row(
-            if (Sync.loggedIn) Store.accUser + (if (admin) " · Quản trị" else "") else "Đăng nhập / tạo tài khoản",
-            if (Sync.loggedIn) "Đồng bộ yêu thích, video đang xem dở, kênh theo dõi với web / TV · bấm để đồng bộ hoặc đăng xuất"
-            else "Lưu yêu thích, video đang xem dở, kênh Bilibili theo dõi — đổi thiết bị vẫn xem tiếp (không cần tài khoản Bilibili)",
-        ) {
-            val done = {
-                build()
-                act.reloadBili()
-            }
-            if (Sync.loggedIn) Sync.accountDialog(act, done) else Sync.loginDialog(act, done)
-        }
-
         if (admin) {
             section("Bilibili")
             row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt — bấm để nhập địa chỉ" }) {

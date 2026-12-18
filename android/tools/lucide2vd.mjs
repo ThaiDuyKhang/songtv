@@ -8,7 +8,7 @@ const map = {
   ic_aspect: 'ratio', ic_pip: 'picture-in-picture-2', ic_source: 'arrow-left-right', ic_list: 'list',
   ic_refresh: 'refresh-cw', ic_open: 'external-link', ic_add: 'plus', ic_close: 'x', ic_globe: 'globe',
   ic_drop: 'chevron-down', ic_volume: 'volume-2', ic_brightness: 'sun', ic_audio: 'audio-lines',
-  ic_history: 'history', ic_library: 'library', ic_tv: 'tv', ic_bili: 'tv-minimal-play',
+  ic_history: 'history', ic_library: 'library', ic_tv: 'tv', ic_bili: 'tv-minimal-play', ic_login: 'log-in',
   ic_news: 'newspaper', ic_sports: 'trophy', ic_movie: 'clapperboard', ic_kids: 'smile', ic_music: 'music', ic_star: 'star',
 }
 const n = (v) => Number(v || 0)

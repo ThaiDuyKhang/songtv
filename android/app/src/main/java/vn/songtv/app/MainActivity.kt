@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<android.widget.ImageView>(R.id.btnAccount).let { b -> b.setOnClickListener { AccountMenu.onClick(this, b) } }
         findViewById<View>(R.id.btnSearch).setOnClickListener {
             if (searching) browse.closeSearch() else openBrowse(country = "ALL", focusSearch = true)
         }
@@ -119,6 +120,7 @@ class MainActivity : AppCompatActivity() {
     fun setSearchMode(on: Boolean) {
         searching = on
         findViewById<View>(R.id.titleBlock).visibility = if (on) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.btnAccount).visibility = if (on) View.GONE else View.VISIBLE
         findViewById<View>(R.id.searchBar).visibility = if (on) View.VISIBLE else View.GONE
         // tìm kiếm là tìm trên mọi quốc gia → ẩn nút quốc gia cho ô tìm rộng hơn
         findViewById<View>(R.id.btnCountry).visibility = if (on || nav.selectedItemId != R.id.nav_browse) View.GONE else View.VISIBLE
@@ -180,8 +182,25 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch { Site.refresh() }
     }
 
+    /** Mở tab theo tên (menu tài khoản). */
+    fun openTab(name: String) {
+        nav.selectedItemId = when (name) {
+            "bili" -> R.id.nav_bili
+            "browse" -> R.id.nav_browse
+            "library" -> R.id.nav_library
+            "settings" -> R.id.nav_settings
+            else -> R.id.nav_home
+        }
+    }
+
+    fun openLibrary(tab: Int) {
+        openTab("library")
+        library.select(tab)
+    }
+
     /** Logo và tên thương hiệu ở thanh trên (sửa ở Cài đặt → Thương hiệu & SEO trên web). */
     fun applyBrand() {
+        AccountMenu.paint(findViewById(R.id.btnAccount))
         val info = Site.info
         val title = findViewById<TextView>(R.id.appTitle)
         title.text = android.text.SpannableString(info.name + info.accent).apply {

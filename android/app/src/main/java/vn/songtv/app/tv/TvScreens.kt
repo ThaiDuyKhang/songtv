@@ -477,6 +477,23 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     if (vn.songtv.app.Sync.loggedIn) vn.songtv.app.Sync.accountDialog(act, done) else vn.songtv.app.Sync.loginDialog(act, done)
                 }
             }
+            // ảnh đại diện (giống web, đồng bộ theo tài khoản): bấm để đổi sang ảnh kế tiếp
+            if (vn.songtv.app.Sync.loggedIn) item(key = "av$rev${vn.songtv.app.Site.rev}") {
+                val cur = vn.songtv.app.Avatars.current()
+                val all = vn.songtv.app.Avatars.ALL
+                val idx = all.indexOfFirst { it.first == cur }.coerceAtLeast(0)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(vn.songtv.app.Avatars.res(cur)),
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 12.dp).size(44.dp),
+                    )
+                    row("Ảnh đại diện", "${all[idx].second} · bấm để đổi", Modifier.weight(1f)) {
+                        vn.songtv.app.Avatars.set(all[(idx + 1) % all.size].first)
+                        rev++
+                    }
+                }
+            }
             if (admin) item(key = "bb$rev") {
                 row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt" }) {
                     vn.songtv.app.BiliLogin.ask(
@@ -489,7 +506,7 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     }
                 }
             }
-            if (admin) item(key = "ba$rev${data.biliUser?.id}") {
+            item(key = "ba$rev${data.biliUser?.id}") {
                 val u = data.biliUser
                 row("Tài khoản bilibili.tv", if (u != null) "${u.name} · bấm để đăng xuất" else "Chưa đăng nhập · bấm để quét QR") {
                     if (u != null) {
