@@ -144,7 +144,30 @@ object Bili {
     suspend fun search(text: String): List<Channel> = cards((call("tv/search?q=${q(text)}") as? JSONObject)?.optJSONArray("items"))
 
     /** Video mới từ các kênh đang theo dõi (mới nhất trước). Cần đăng nhập. */
-    suspend fun feed(): List<Channel> = cards((call("tv/feed?pn=1") as? JSONObject)?.optJSONArray("items"))
+    suspend fun feed(mids: List<String> = Follows.list().map { it.id }): List<Channel> {
+        val m = if (mids.isEmpty()) "" else "&mids=${q(mids.take(150).joinToString(","))}"
+        return cards((call("tv/feed?pn=1$m") as? JSONObject)?.optJSONArray("items"))
+    }
+
+    /** Mục "đang xem dở" (dùng chung với web) → Channel để hiện trong hàng Xem tiếp. */
+    fun fromResume(e: JSONObject): Channel? {
+        val kind = e.s("kind")
+        val id = e.s("id")
+        val ep = e.s("ep")
+        if (id.isBlank()) return null
+        val (cid, params) = if (kind == "ogv" && ep.isNotBlank()) "bili:ogv:$id:$ep" to "ep=${q(ep)}" else "bili:ugc:$id" to "aid=${q(id)}"
+        fun fmt(ms: Long): String {
+            val t = ms / 1000
+            return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t % 3600 / 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
+        }
+        val p = e.optLong("p")
+        val d = e.optLong("d")
+        val author = e.s("author").ifBlank { "Bilibili" }
+        return Channel(
+            id = cid, name = e.s("title").ifBlank { "Bilibili" }, logo = e.s("cover"), groups = listOf("bilibili"), country = "BILI",
+            streams = streams(params), note = "$author · đã xem ${fmt(p)}${if (d > 0) " / ${fmt(d)}" else ""}",
+        )
+    }
 
     suspend fun me(): User? {
         val d = call("tv/me") as? JSONObject ?: return null

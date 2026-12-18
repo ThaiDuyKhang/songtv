@@ -73,11 +73,15 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                 status.setOnClickListener { BiliLogin.show(act) { act.reloadBili() } }
                 status.append("  Bấm để đăng nhập ›")
             }
-            if (user != null) {
-                val chans = runCatching { Bili.following() }.getOrDefault(emptyList())
-                if (chans.isNotEmpty()) channelRow(chans)
-            }
-            val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
+            // Xem tiếp: video đang xem dở (dùng chung với web qua tài khoản SóngTV)
+            val cont = Resume.continueList()
+            if (cont.isNotEmpty()) row("Xem tiếp", cont)
+            // Kênh theo dõi: lưu trong SóngTV (không cần tài khoản Bilibili) + danh sách trên Bilibili nếu đã đăng nhập
+            val local = Follows.list()
+            val remote = if (user != null) runCatching { Bili.following() }.getOrDefault(emptyList()) else emptyList()
+            val chans = local + remote.filter { r -> local.none { it.id == r.id } }
+            if (chans.isNotEmpty()) channelRow(chans)
+            val feed = if (user != null || local.isNotEmpty()) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
             val home = runCatching { Bili.home() }
             root.isRefreshing = false
             val all = listOf(Bili.Row("feed", "Mới từ kênh bạn theo dõi", feed.take(40))) + home.getOrDefault(emptyList())
@@ -122,6 +126,27 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         head.isFocusable = true
         head.setOnClickListener { handleBack() }
         list.addView(head)
+        // Theo dõi kênh trong SóngTV (không cần tài khoản Bilibili)
+        val follow = TextView(act)
+        fun paintFollow() {
+            val on = Follows.isFollowing(c.id)
+            follow.text = if (on) "✓  Đang theo dõi" else "+  Theo dõi kênh"
+            follow.setTextColor(ContextCompat.getColor(act, if (on) R.color.chalk_200 else R.color.gold_400))
+        }
+        follow.textSize = 14f
+        follow.setBackgroundResource(R.drawable.bg_search)
+        follow.gravity = Gravity.CENTER
+        follow.isClickable = true
+        follow.isFocusable = true
+        follow.setOnClickListener {
+            Follows.toggle(c)
+            paintFollow()
+        }
+        paintFollow()
+        val flp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, act.dp(40))
+        flp.setMargins(act.dp(16), act.dp(6), act.dp(16), 0)
+        follow.setPadding(act.dp(18), 0, act.dp(18), 0)
+        list.addView(follow, flp)
         val st = note(if (c.fans.isNotBlank()) "${c.fans} người theo dõi · đang tải video…" else "Đang tải video…")
         val rv = RecyclerView(act)
         val span = (act.resources.configuration.screenWidthDp / 200).coerceIn(2, 6)

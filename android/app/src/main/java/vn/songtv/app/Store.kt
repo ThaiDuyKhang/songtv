@@ -32,13 +32,46 @@ object Store {
         val exists = isFav(ch.id)
         favorites = if (exists) favorites.filterNot { it.id == ch.id } else listOf(ch) + favorites
         prefs.edit().putString("fav", toJson(favorites)).apply()
+        Sync.markDirty("fav")
         return !exists
     }
 
     fun addRecent(ch: Channel) {
         recent = (listOf(ch) + recent.filterNot { it.id == ch.id }).take(40)
         prefs.edit().putString("recent", toJson(recent)).apply()
+        Sync.markDirty("recent")
     }
+
+    /** Thay cả danh sách (khi nhận từ tài khoản SóngTV). */
+    fun setFavorites(list: List<Channel>) {
+        favorites = list.take(400)
+        prefs.edit().putString("fav", toJson(favorites)).apply()
+    }
+
+    fun setRecent(list: List<Channel>) {
+        recent = list.take(40)
+        prefs.edit().putString("recent", toJson(recent)).apply()
+    }
+
+    // ---------------- Tài khoản SóngTV / đồng bộ ----------------
+    var accToken: String
+        get() = prefs.getString("acc_token", "") ?: ""
+        set(v) = prefs.edit().putString("acc_token", v).apply()
+    var accUser: String
+        get() = prefs.getString("acc_user", "") ?: ""
+        set(v) = prefs.edit().putString("acc_user", v).apply()
+    fun syncTime(key: String) = prefs.getLong("sync_t_$key", 0L)
+    fun setSyncTime(key: String, t: Long) = prefs.edit().putLong("sync_t_$key", t).apply()
+
+    /** Kênh Bilibili theo dõi lưu trong SóngTV: JSON [{id, name, face}]. */
+    var followsJson: String
+        get() = prefs.getString("follows", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("follows", v).apply()
+
+    /** Vị trí xem dở video Bilibili (dùng chung khoá với web): JSON {key: {p,d,t,title,cover,author,kind,id,ep}}. */
+    var resumeJson: String
+        get() = prefs.getString("resume_map", "{}") ?: "{}"
+        set(v) = prefs.edit().putString("resume_map", v).apply()
 
     fun clearRecent() {
         recent = emptyList()
@@ -61,13 +94,22 @@ object Store {
     // ---------------- Nguồn phát tốt (để lần sau mở nhanh) ----------------
     fun goodUrl(channelId: String): String? = prefs.getString("good_$channelId", null)
     /** Vị trí đang xem dở (ms) của video có độ dài; 0 = chưa xem / đã xem hết. */
-    fun resumePos(id: String): Long = prefs.getLong("pos_$id", 0L)
+    fun resumePos(id: String): Long {
+        Resume.keyOf(id)?.let { return Resume.get(it)?.optLong("p") ?: 0L }
+        return prefs.getLong("pos_$id", 0L)
+    }
 
-    fun saveResumePos(id: String, posMs: Long, durMs: Long) {
+    fun saveResumePos(id: String, posMs: Long, durMs: Long, ch: Channel? = null) {
         // gần hết (còn < 30 giây hoặc > 97%) hay mới xem < 10 giây thì coi như không cần xem tiếp
         val done = durMs > 0 && (durMs - posMs < 30_000 || posMs > durMs * 0.97)
+        val p = if (posMs < 10_000 || done) 0L else posMs
+        // video Bilibili: lưu chung khoá với web để đổi thiết bị vẫn xem tiếp
+        Resume.keyOf(id)?.let { key ->
+            if (ch != null) Resume.save(key, p, durMs, ch)
+            return
+        }
         val e = prefs.edit()
-        if (posMs < 10_000 || done) e.remove("pos_$id") else e.putLong("pos_$id", posMs)
+        if (p == 0L) e.remove("pos_$id") else e.putLong("pos_$id", p)
         e.apply()
     }
 

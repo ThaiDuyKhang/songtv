@@ -465,6 +465,17 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                 }
             }
             item(key = "r") { row("Làm mới danh sách kênh", "Tải lại") { actions.reload() } }
+            item(key = "acc$rev${Store.accUser}") {
+                row("Tài khoản SóngTV", if (vn.songtv.app.Sync.loggedIn) "${Store.accUser} · đồng bộ / đăng xuất" else "Đăng nhập để xem tiếp trên mọi thiết bị") {
+                    val act = context as androidx.activity.ComponentActivity
+                    val done = {
+                        rev++
+                        actions.reloadBili()
+                        data.bump()
+                    }
+                    if (vn.songtv.app.Sync.loggedIn) vn.songtv.app.Sync.accountDialog(act, done) else vn.songtv.app.Sync.loginDialog(act, done)
+                }
+            }
             item(key = "bb$rev") {
                 row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt" }) {
                     vn.songtv.app.BiliLogin.ask(
@@ -668,6 +679,7 @@ fun BiliChannelScreen(c: vn.songtv.app.Bili.Ch, actions: TvActions, firstFocus: 
         }
     }
     LaunchedEffect(c.id) { load() }
+    var following by remember(c.id) { mutableStateOf(vn.songtv.app.Follows.isFollowing(c.id)) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(
             c.name,
@@ -678,6 +690,16 @@ fun BiliChannelScreen(c: vn.songtv.app.Bili.Ch, actions: TvActions, firstFocus: 
                     .filter { it.isNotBlank() }.joinToString(" · ")
             },
         )
+        Row(Modifier.padding(start = Tv.ContentStart, bottom = 14.dp)) {
+            TvChip(
+                if (following) "Đang theo dõi" else "Theo dõi kênh",
+                following,
+                {
+                    following = vn.songtv.app.Follows.toggle(c)
+                    actions.reloadBili()
+                },
+            )
+        }
         LazyVerticalGrid(
             columns = GridCellsTv,
             contentPadding = PaddingValues(start = Tv.ContentStart, end = Tv.Gutter, top = 8.dp, bottom = 60.dp),

@@ -29,7 +29,7 @@ object Layout {
         Item("featured", "Nổi bật"), Item("categories", "Các hàng theo thể loại"),
     )
     val BILI = listOf(
-        Item("feed", "Mới từ kênh bạn theo dõi"), Item("recommend", "Đề xuất cho bạn"), Item("timeline", "Anime mới cập nhật"),
+        Item("continue", "Xem tiếp"), Item("feed", "Mới từ kênh bạn theo dõi"), Item("recommend", "Đề xuất cho bạn"), Item("timeline", "Anime mới cập nhật"),
         Item("kw:lồng tiếng", "Phim lồng tiếng"), Item("kw:phim ngắn", "Phim ngắn"), Item("kw:vietsub", "Vietsub"),
         Item("kw:hoạt hình", "Hoạt hình"), Item("kw:hài hước", "Hài hước"), Item("kw:âm nhạc", "Âm nhạc"),
     )
@@ -56,8 +56,13 @@ object Layout {
             .filter { includeHidden || id(it) !in hide }
     }
 
-    fun save(key: String, ids: List<String>, hide: Set<String>) =
+    fun save(key: String, ids: List<String>, hide: Set<String>) {
         Store.setLayoutRaw(key, ids.joinToString("\n") { if (it in hide) "!$it" else it })
+        Sync.markDirty("layout.app")
+    }
+
+    /** Các khoá thứ tự của app (đồng bộ qua tài khoản SóngTV). */
+    val KEYS = listOf("home", "nav", "bili", "tvhome", "tvnav")
 
     /** Hộp thoại sắp xếp: mũi tên lên/xuống, ô tích để hiện/ẩn. Dùng được bằng remote TV. */
     fun edit(ctx0: Context, title: String, key: String, items: List<Item>, hideable: Boolean = true, onSaved: () -> Unit) {
@@ -122,6 +127,7 @@ object Layout {
             }
             .setNeutralButton("Mặc định") { _, _ ->
                 Store.setLayoutRaw(key, "")
+                Sync.markDirty("layout.app")
                 onSaved()
             }
             .setNegativeButton("Huỷ", null)

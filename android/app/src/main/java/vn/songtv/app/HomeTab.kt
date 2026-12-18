@@ -128,7 +128,8 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         biliRows.clear()
         if (!Bili.enabled) return
         act.lifecycleScope.launch {
-            val feed = runCatching { if (Bili.me() != null) Bili.feed() else emptyList() }.getOrDefault(emptyList())
+            val logged = runCatching { Bili.me() != null }.getOrDefault(false)
+            val feed = if (logged || Follows.list().isNotEmpty()) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
             val homeR = runCatching { Bili.home() }
             val home = homeR.getOrDefault(emptyList())
             if (feed.isEmpty() && home.isEmpty()) {
@@ -146,7 +147,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                 return@launch
             }
             box.removeAllViews()
-            val all = listOf(Bili.Row("feed", "Mới từ kênh bạn theo dõi", feed.take(30))) + home
+            val all = listOf(Bili.Row("continue", "Xem tiếp", Resume.continueList()), Bili.Row("feed", "Mới từ kênh bạn theo dõi", feed.take(30))) + home
             Layout.arrange("bili", all.filter { it.items.isNotEmpty() }) { it.key }
                 .forEachIndexed { i, r -> biliRow(box, if (i == 0) "Bilibili · ${r.title}" else r.title, r.items) }
         }

@@ -156,6 +156,15 @@ class MainActivity : AppCompatActivity() {
         home.refreshPersonal()
         library.refresh()
         browse.refreshMarks()
+        // lấy dữ liệu mới từ thiết bị khác (tài khoản SóngTV)
+        Sync.onChanged = {
+            runOnUiThread {
+                home.refreshPersonal()
+                library.refresh()
+                browse.refreshMarks()
+            }
+        }
+        Sync.syncInBackground()
     }
 
     fun openBrowse(country: String? = null, category: String? = null, focusSearch: Boolean = false) {

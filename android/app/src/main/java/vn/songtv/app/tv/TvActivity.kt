@@ -123,6 +123,14 @@ class TvActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // lấy dữ liệu mới từ thiết bị khác (tài khoản SóngTV)
+        vn.songtv.app.Sync.onChanged = {
+            runOnUiThread {
+                data.bump()
+                loadBili()
+            }
+        }
+        vn.songtv.app.Sync.syncInBackground()
         data.bump() // quay về từ trình phát: cập nhật "Xem tiếp", yêu thích
     }
 
@@ -138,10 +146,15 @@ class TvActivity : ComponentActivity() {
             val meR = runCatching { Bili.me() }
             val user = meR.getOrNull()
             data.biliUser = user
-            data.biliChannels = if (user != null) runCatching { Bili.following() }.getOrDefault(emptyList()) else emptyList()
-            val feed = if (user != null) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
+            val local = vn.songtv.app.Follows.list()
+            val remote = if (user != null) runCatching { Bili.following() }.getOrDefault(emptyList()) else emptyList()
+            data.biliChannels = local + remote.filter { r -> local.none { it.id == r.id } }
+            val feed = if (user != null || local.isNotEmpty()) runCatching { Bili.feed() }.getOrDefault(emptyList()) else emptyList()
             val homeR = runCatching { Bili.home() }
-            val all = listOf(Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40))) + homeR.getOrDefault(emptyList())
+            val all = listOf(
+                Bili.Row("continue", "Xem tiếp", vn.songtv.app.Resume.continueList()),
+                Bili.Row("feed", "Mới từ kênh theo dõi", feed.take(40)),
+            ) + homeR.getOrDefault(emptyList())
             data.biliError = (meR.exceptionOrNull() ?: homeR.exceptionOrNull())?.message
                 ?: if (all.all { it.items.isEmpty() }) "Cầu nối không trả về video nào" else null
             // Thứ tự / ẩn hàng theo Cài đặt → Sắp xếp

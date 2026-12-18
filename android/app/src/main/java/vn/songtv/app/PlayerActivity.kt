@@ -1195,7 +1195,7 @@ class PlayerActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         if (!force && now - lastSave < 5000) return
         lastSave = now
-        Store.saveResumePos(channel.id, p.currentPosition, p.duration)
+        Store.saveResumePos(channel.id, p.currentPosition, p.duration, channel)
     }
 
     private fun seekBy(ms: Long) {
