@@ -177,12 +177,20 @@ async function handle(action, req, body, ip) {
 }
 
 /**
- * Tài khoản quản trị (được sửa thương hiệu / SEO của web): biến SITE_ADMINS="ten1,ten2",
- * nếu không đặt thì là tài khoản tạo đầu tiên.
+ * Tài khoản quản trị (được sửa thương hiệu / SEO của web): biến SITE_ADMINS="ten1,ten2" hoặc file data/site_admins
+ * (mỗi dòng một tên đăng nhập); không có thì là tài khoản tạo đầu tiên.
  */
 function admins() {
-  const env = String(process.env.SITE_ADMINS || '')
-    .split(',')
+  let raw = process.env.SITE_ADMINS || ''
+  if (!raw) {
+    try {
+      raw = fs.readFileSync(path.join(DATA_DIR, 'site_admins'), 'utf8')
+    } catch {
+      /* chưa có file */
+    }
+  }
+  const env = String(raw)
+    .split(/[\s,]+/)
     .map(norm)
     .filter(Boolean)
   if (env.length) return env
