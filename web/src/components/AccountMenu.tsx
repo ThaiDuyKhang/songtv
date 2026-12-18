@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Clock, Heart, History, Loader2, LogIn, LogOut, RefreshCw, Settings2, ShieldCheck, Smile, TvMinimalPlay, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Clock, Heart, History, Loader2, LogIn, LogOut, RefreshCw, Settings2, ShieldCheck, Smartphone, Smile, TvMinimalPlay, Users, X } from 'lucide-react'
 import { Avatar } from './Avatars'
 import { AVATARS, defaultAvatar } from '../lib/avatars'
 import { setAvatar, useProfile } from '../lib/profile'
 import { brandName, loadSite, useSite, useSiteEditable } from '../lib/site'
 import { signIn, signOut, syncNow, useSync } from '../lib/sync'
 import { biliApi, type BiliUser } from '../lib/biliVideo'
+import { isStandalone } from '../lib/pwa'
 
 export type AccountNav = 'fav' | 'recent' | 'continue' | 'following' | 'settings' | 'bili'
 
@@ -294,6 +295,11 @@ export function AccountMenu({ onNav }: { onNav: (to: AccountNav) => void }) {
             <button className={item} onClick={() => void syncNow()} disabled={st.state === 'syncing'}>
               {st.state === 'syncing' ? <Loader2 size={16} className="animate-spin text-chalk-400" /> : <RefreshCw size={16} className="text-chalk-400" />} Đồng bộ ngay
             </button>
+            {!isStandalone() && (
+              <button className={item} onClick={() => go('settings')}>
+                <Smartphone size={16} className="text-chalk-400" /> Cài app lên điện thoại
+              </button>
+            )}
             <button className={item} onClick={() => go('settings')}>
               <Settings2 size={16} className="text-chalk-400" /> Cài đặt
             </button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Download, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, Settings2, Smartphone, Tv, UserRound } from 'lucide-react'
+import { Check, Copy, Download, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, Settings2, Share, Smartphone, Tv, UserRound } from 'lucide-react'
 import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
 import { biliApi, getSid, type BiliUser } from '../lib/biliVideo'
 import { BiliLogin } from '../components/BiliLogin'
@@ -9,6 +9,7 @@ import { BILI_ROWS } from '../lib/biliVideo'
 import { BrandSettings } from '../components/BrandSettings'
 import { HeroSettings } from '../components/HeroSettings'
 import { useSiteEditable } from '../lib/site'
+import { isIOS, isStandalone, promptInstall, useCanPrompt } from '../lib/pwa'
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ' },
@@ -70,6 +71,8 @@ export function Settings() {
       <h1 className="mb-5 flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">
         <Settings2 className="text-gold-500" size={22} /> Cài đặt
       </h1>
+
+      <InstallWeb />
 
       <AppDownload />
 
@@ -225,6 +228,48 @@ function ChannelOrder() {
     )
   if (!items.length) return null
   return <OrderList layoutKey="biliChannels" title={`Kênh Bilibili đang theo dõi · ${items.length}`} items={items} />
+}
+
+/** Cài web lên màn hình chính (dùng như app, nhất là iPhone không cài được APK). */
+function InstallWeb() {
+  const canPrompt = useCanPrompt()
+  const [done, setDone] = useState(isStandalone())
+  if (done) return null
+  const ios = isIOS()
+  return (
+    <Card title="Cài lên màn hình chính" icon={<Smartphone size={16} className="text-gold-500" />}>
+      <p className="mb-3 text-[13px] leading-relaxed text-chalk-400">
+        Dùng web như một app: có biểu tượng trên màn hình chính, mở toàn màn hình không có thanh địa chỉ. Hợp với iPhone / iPad (không cài được APK).
+      </p>
+      {canPrompt ? (
+        <button
+          onClick={async () => setDone(await promptInstall())}
+          className="flex items-center gap-2 rounded-xl bg-gold-500 px-4 py-3 text-[13.5px] font-semibold text-ink-950 hover:brightness-110"
+        >
+          <Download size={16} /> Cài app web
+        </button>
+      ) : ios ? (
+        <ol className="grid gap-2 text-[13px] text-chalk-200">
+          <li className="flex items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-bold">1</span>
+            Mở trang này bằng <b>Safari</b> (Chrome trên iPhone: bấm nút <Share size={14} className="inline" /> ở thanh địa chỉ cũng được)
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-bold">2</span>
+            Bấm nút Chia sẻ <Share size={14} className="inline" /> → <b>Thêm vào MH chính</b>
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-bold">3</span>
+            Bấm <b>Thêm</b> — biểu tượng AnTV hiện trên màn hình chính
+          </li>
+        </ol>
+      ) : (
+        <p className="text-[13px] text-chalk-300">
+          Trên Chrome: menu <b>⋮</b> → <b>Cài đặt ứng dụng</b> (hoặc <b>Thêm vào màn hình chính</b>). Điện thoại Android cũng có thể tải APK ở thẻ bên dưới.
+        </p>
+      )}
+    </Card>
+  )
 }
 
 type AppInfo = { versionName: string; versionCode: number; size: number; published: string; name: string }

@@ -205,7 +205,7 @@ export default function App() {
       </aside>
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-lg lg:pl-[78px]">
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 pt-[env(safe-area-inset-top)] backdrop-blur-lg lg:pl-[78px]">
         <div className="flex items-center gap-2 px-[clamp(0.75rem,4vw,2.25rem)] py-2.5 sm:gap-3 sm:py-3 lg:h-16 lg:py-0">
           <button onClick={() => setView('home')} className="flex items-center gap-2 lg:hidden" aria-label={brandName(site)}>
             {site.logo ? (
