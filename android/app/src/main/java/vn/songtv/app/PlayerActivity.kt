@@ -466,6 +466,7 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         if (mimeTry + 1 < mimesFor(streams[streamIdx]).size) {
+            keepPosition()
             mimeTry++
             playCurrent()
             return
@@ -477,6 +478,7 @@ class PlayerActivity : AppCompatActivity() {
             manualPick -> showError("Nguồn ${streamIdx + 1} không phát được ($reason).\nBấm Thử lại hoặc chọn nguồn khác.")
             next != null && Store.autoNext -> {
                 toast("Nguồn ${streamIdx + 1} lỗi → thử nguồn ${next + 1}")
+                keepPosition()
                 streamIdx = next
                 mimeTry = 0
                 playCurrent()
@@ -489,7 +491,15 @@ class PlayerActivity : AppCompatActivity() {
     private fun restart() {
         // Thử lại đúng nguồn đang chọn (không quay về nguồn đầu)
         failed.clear()
+        keepPosition()
         playStream(streamIdx)
+    }
+
+    /** Phim / video (không phải live): nhớ chỗ đang xem để nguồn mới mở ra xem tiếp, không chạy lại từ đầu. */
+    private fun keepPosition() {
+        if (!isVod()) return
+        val pos = player?.currentPosition ?: 0L
+        if (pos > 0) pendingSeek = maxOf(pendingSeek, pos)
     }
 
     // ---------------------------------------------------------------- ExoPlayer
@@ -723,6 +733,7 @@ class PlayerActivity : AppCompatActivity() {
                 d.dismiss()
                 failed.remove(which)
                 manualPick = true
+                keepPosition()
                 playStream(which)
             }
             .setNegativeButton("Đóng", null)
