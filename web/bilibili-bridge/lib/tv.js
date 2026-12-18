@@ -56,12 +56,40 @@ async function cookieFor(ctx, override) {
   return objToCookie({ ...b, ...cookieToObj(sess) })
 }
 
+// Bilibili chặn tạm IP máy chủ (HTTP 412 / mã -412) khi gọi dồn dập → nghỉ một lúc, dùng dữ liệu đã lưu
+let blockedUntil = 0
+const isBlock = (e) => /HTTP 412|HTTP 429|-412|-352/.test(String(e && e.message)) || e?.code === -412 || e?.code === -352
+function blockedError() {
+  const s = Math.max(1, Math.ceil((blockedUntil - Date.now()) / 1000))
+  return new UpstreamError(`Bilibili đang tạm chặn máy chủ vì nhiều yêu cầu, thử lại sau khoảng ${s} giây`, 429, -412)
+}
+
 async function api(path, params, ctx) {
+  if (Date.now() < blockedUntil) throw blockedError()
   const qs = new URLSearchParams({ s_locale: locale(ctx.query), platform: 'web', ...params })
-  const { json } = await getJSON(`${API}${path}?${qs}`, {
-    headers: { ...HEADERS, 'Accept-Language': 'vi-VN,vi;q=0.9' },
-    cookie: await cookieFor(ctx),
-  })
+  const get = async () =>
+    getJSON(`${API}${path}?${qs}`, {
+      headers: { ...HEADERS, 'Accept-Language': 'vi-VN,vi;q=0.9' },
+      cookie: await cookieFor(ctx),
+    })
+  let json
+  try {
+    ;({ json } = await get())
+    if (json.code === -412 || json.code === -352) throw Object.assign(new Error('-412'), { code: json.code })
+  } catch (e) {
+    if (!isBlock(e)) throw e
+    // thử lại 1 lần với buvid mới sau một nhịp
+    base.at = 0
+    await new Promise((r) => setTimeout(r, 1200))
+    try {
+      ;({ json } = await get())
+      if (json.code === -412 || json.code === -352) throw Object.assign(new Error('-412'), { code: json.code })
+    } catch (e2) {
+      if (!isBlock(e2)) throw e2
+      blockedUntil = Date.now() + 90 * 1000
+      throw blockedError()
+    }
+  }
   if (json.code === 0) return json.data || {}
   if (LOGIN_CODES.has(json.code)) {
     const logged = !!session.get(ctx.sid, SITE)
@@ -471,11 +499,29 @@ async function following(ctx) {
   return { items, cursor: next, hasMore: !!data.has_more && !!next }
 }
 
+const chanCache = new Map() // mid|pn -> { at, data }
+const CHAN_TTL = 15 * 60 * 1000
+/** Video của một kênh (trang pn), lưu 15 phút; bị chặn thì trả bản đã lưu dù cũ. */
+async function archives(mid, pn, ctx) {
+  const key = `${mid}|${pn}`
+  const hit = chanCache.get(key)
+  if (hit && Date.now() - hit.at < CHAN_TTL) return hit.data
+  try {
+    const data = await api('/web/v2/user/archives', { mid, pn, ps: 20 }, ctx)
+    if (chanCache.size > 3000) chanCache.clear()
+    chanCache.set(key, { at: Date.now(), data })
+    return data
+  } catch (e) {
+    if (hit && e.status === 429) return hit.data
+    throw e
+  }
+}
+
 async function channelVideos(ctx) {
   const mid = String(ctx.query.mid || '')
   if (!/^\d+$/.test(mid)) throw new UpstreamError('mid không hợp lệ', 400)
   const pn = Number(ctx.query.pn) || 1
-  const data = await api('/web/v2/user/archives', { mid, pn, ps: 20 }, ctx)
+  const data = await archives(mid, pn, ctx)
   const list = data.cards || data.archives || data.list || []
   const items = cards(list)
   let info = null
@@ -501,7 +547,7 @@ async function pubTs(aid, ctx) {
     const a = d.archive || d.video || d
     ts = toTs(pick(a.formatted_pub_date, a.pub_date, a.pubdate, a.ctime, a.publish_time))
   } catch {
-    ts = 0
+    return 0 // lỗi / bị chặn: không lưu, lần sau hỏi lại
   }
   if (pubCache.size > 20000) pubCache.clear()
   pubCache.set(aid, ts)
@@ -538,21 +584,21 @@ async function buildFeed(ctx) {
   }
   const known = new Set(chans.map((c) => String(c.id)))
   for (const c of extra) if (!known.has(c.id)) chans.push(c)
-  const per = await mapLimit(chans, 6, async (ch) => {
+  const per = await mapLimit(chans, 3, async (ch) => {
     try {
-      const d = await api('/web/v2/user/archives', { mid: ch.id, pn: 1, ps: 12 }, ctx)
+      const d = await archives(ch.id, 1, ctx)
       const list = (d.cards || d.archives || d.list || []).map(card).filter((c) => c && c.kind === 'ugc')
       if (!ch.name && list[0]?.author) ch.name = list[0].author
-      return list.map((c, i) => ({ ...c, author: c.author || ch.name, authorId: c.authorId || ch.id, _rank: i }))
+      return list.slice(0, 12).map((c, i) => ({ ...c, author: c.author || ch.name, authorId: c.authorId || ch.id, _rank: i }))
     } catch {
       return []
     }
   })
   const all = per.flat()
-  // Thẻ không kèm ngày đăng → hỏi ngày của 6 video đầu mỗi kênh (danh sách kênh vốn xếp mới → cũ)
-  const need = all.filter((c) => !c.ts && c._rank < 6)
-  await mapLimit(need, 8, async (c) => {
-    c.ts = await pubTs(c.id, ctx)
+  // Thẻ không kèm ngày đăng → hỏi ngày của 3 video đầu mỗi kênh (danh sách kênh vốn xếp mới → cũ), tối đa 120 video
+  const need = all.filter((c) => !c.ts && c._rank < 3).slice(0, 120)
+  await mapLimit(need, 4, async (c) => {
+    c.ts = Date.now() < blockedUntil ? 0 : await pubTs(c.id, ctx)
   })
   const seen = new Set()
   const items = all
@@ -566,8 +612,14 @@ async function buildFeed(ctx) {
 async function feed(ctx) {
   const key = `${ctx.sid || 'anon'}|${String(ctx.query.mids || '').slice(0, 2000)}`
   let hit = feedCache.get(key)
-  if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 5 * 60 * 1000) {
-    hit = { at: Date.now(), ...(await buildFeed(ctx)) }
+  if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 15 * 60 * 1000) {
+    try {
+      const fresh = { at: Date.now(), ...(await buildFeed(ctx)) }
+      // đang bị chặn mà danh sách mới rỗng → giữ bản cũ
+      if (!(hit && !fresh.items.length && Date.now() < blockedUntil)) hit = fresh
+    } catch (e) {
+      if (!hit) throw e
+    }
     if (feedCache.size > 500) feedCache.clear()
     feedCache.set(key, hit)
   }
