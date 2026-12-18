@@ -27,7 +27,7 @@ function Strip({ title, icon, items, onOpen }: { title: string; icon?: React.Rea
           </button>
         </div>
       </div>
-      <div ref={setEl} className="no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+      <div ref={setEl} className="no-scrollbar -mx-1 flex snap-x scroll-px-1 gap-3 overflow-x-auto px-1 pb-2">
         {items.map((it) => (
           <div key={`${it.kind}:${it.id}`} className="w-[170px] shrink-0 snap-start sm:w-[210px]">
             <BiliVideoCard item={it} onOpen={() => onOpen(it)} />

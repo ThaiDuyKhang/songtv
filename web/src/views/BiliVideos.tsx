@@ -148,7 +148,7 @@ function RowStrip({
           </button>
         )}
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+      <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2">
         {items.map((it) => (
           <div key={`${it.kind}:${it.id}`} className="w-[170px] shrink-0 snap-start sm:w-[200px]">
             <BiliVideoCard item={it} onOpen={() => onOpen(it)} onAuthor={it.authorId ? () => onAuthor(it) : undefined} />
