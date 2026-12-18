@@ -85,8 +85,10 @@ jobs:
             gh release upload "$tag" "$apk" --clobber
           else
             gh release create "$tag" "$apk" --target "$GITHUB_SHA" $pre \
-              --title "SóngTV Android ${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.code }})" \
-              --notes "APK build từ commit ${GITHUB_SHA::7} (nhánh ${{ github.ref_name }})."
+              --title "SóngTV Android ${{ steps.ver.outputs.name }}" \
+              --notes "APK build từ commit ${GITHUB_SHA::7} (nhánh ${{ github.ref_name }}).
+
+versionCode: ${{ steps.ver.outputs.code }}"
           fi
           echo "APK_NAME=$(basename "$apk")" >> "$GITHUB_ENV"
           echo "APK_SIZE=$(du -h "$apk" | cut -f1)" >> "$GITHUB_ENV"

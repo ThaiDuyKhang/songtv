@@ -54,7 +54,8 @@ async function latest() {
     if (!m || rel.draft || rel.prerelease) continue
     const asset = (rel.assets || []).find((a) => a.name.endsWith('.apk'))
     if (!asset) continue
-    const code = Number((/\((\d+)\)\s*$/.exec(rel.name || '') || [])[1]) || 0
+    // versionCode ghi trong phần mô tả ("versionCode: 18"); bản cũ ghi trong ngoặc ở tiêu đề
+    const code = Number((/versionCode:\s*(\d+)/i.exec(rel.body || '') || /\((\d+)\)\s*$/.exec(rel.name || '') || [])[1]) || 0
     const data = {
       versionName: m[1],
       versionCode: code,
