@@ -69,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: SongTV-${{ steps.ver.outputs.name }}
+          name: AnTV-${{ steps.ver.outputs.name }}
           path: android/app/build/outputs/apk/release/*.apk
 
       - name: Đính APK vào Releases
@@ -85,7 +85,7 @@ jobs:
             gh release upload "$tag" "$apk" --clobber
           else
             gh release create "$tag" "$apk" --target "$GITHUB_SHA" $pre \
-              --title "SóngTV Android ${{ steps.ver.outputs.name }}" \
+              --title "AnTV Android ${{ steps.ver.outputs.name }}" \
               --notes "$(printf 'APK build từ commit %s (nhánh %s).\n\nversionCode: %s' "${GITHUB_SHA::7}" "${{ github.ref_name }}" "${{ steps.ver.outputs.code }}")"
           fi
           echo "APK_NAME=$(basename "$apk")" >> "$GITHUB_ENV"

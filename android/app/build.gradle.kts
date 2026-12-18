@@ -66,12 +66,12 @@ android {
     packaging { resources.excludes += setOf("META-INF/*.kotlin_module") }
 }
 
-// Tên file APK: SongTV-<version>.apk
+// Tên file APK: AnTV-<version>.apk
 android.applicationVariants.all {
     val variant = this
     outputs.all {
         (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-            "SongTV-${variant.versionName}${if (variant.buildType.name == "debug") "-debug" else ""}.apk"
+            "AnTV-${variant.versionName}${if (variant.buildType.name == "debug") "-debug" else ""}.apk"
     }
 }
 

@@ -63,6 +63,11 @@ object Store {
     fun syncTime(key: String) = prefs.getLong("sync_t_$key", 0L)
     fun setSyncTime(key: String, t: Long) = prefs.edit().putLong("sync_t_$key", t).apply()
 
+    /** Thương hiệu / quyền quản trị lấy từ cầu nối (xem Site.kt). */
+    var siteJson: String
+        get() = prefs.getString("site", "{}") ?: "{}"
+        set(v) = prefs.edit().putString("site", v).apply()
+
     /** Kênh Bilibili theo dõi lưu trong SóngTV: JSON [{id, name, face}]. */
     var followsJson: String
         get() = prefs.getString("follows", "[]") ?: "[]"

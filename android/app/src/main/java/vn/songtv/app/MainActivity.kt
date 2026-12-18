@@ -1,5 +1,7 @@
 package vn.songtv.app
 
+import coil.load
+
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity() {
 
     var index: CatalogIndex? = null
         private set
+    private var countText = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +64,7 @@ class MainActivity : AppCompatActivity() {
         library = LibraryTab(this, findViewById(R.id.tabLibrary))
         biliTab = BiliTab(this, findViewById(R.id.tabBili))
         settings = SettingsTab(this, findViewById(R.id.tabSettings))
+        applyBrand()
 
         nav.setOnItemSelectedListener { item ->
             showTab(item.itemId)
@@ -144,7 +148,8 @@ class MainActivity : AppCompatActivity() {
                 home.showOffline()
                 return@launch
             }
-            subtitle.text = "${Labels.countLabel(idx.total)} kênh · ${idx.countries.size} quốc gia"
+            countText = "${Labels.countLabel(idx.total)} kênh · ${idx.countries.size} quốc gia"
+            applyBrand()
             home.build(idx)
             browse.setIndex(idx)
         }
@@ -165,6 +170,34 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Sync.syncInBackground()
+        // thương hiệu + quyền quản trị (cùng cấu hình với web)
+        Site.onChanged = {
+            runOnUiThread {
+                applyBrand()
+                settings.refresh()
+            }
+        }
+        lifecycleScope.launch { Site.refresh() }
+    }
+
+    /** Logo và tên thương hiệu ở thanh trên (sửa ở Cài đặt → Thương hiệu & SEO trên web). */
+    fun applyBrand() {
+        val info = Site.info
+        val title = findViewById<TextView>(R.id.appTitle)
+        title.text = android.text.SpannableString(info.name + info.accent).apply {
+            setSpan(
+                android.text.style.ForegroundColorSpan(androidx.core.content.ContextCompat.getColor(this@MainActivity, R.color.gold_500)),
+                info.name.length, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        if (info.tagline.isNotBlank()) subtitle.text = info.tagline else if (countText.isNotBlank()) subtitle.text = countText
+        val logo = findViewById<android.widget.ImageView>(R.id.brandLogo)
+        val url = Site.logoUrl
+        if (url.isBlank()) logo.setImageResource(R.drawable.brand_logo)
+        else logo.load(url) {
+            placeholder(R.drawable.brand_logo)
+            error(R.drawable.brand_logo)
+        }
     }
 
     fun openBrowse(country: String? = null, category: String? = null, focusSearch: Boolean = false) {

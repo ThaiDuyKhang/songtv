@@ -194,12 +194,14 @@ object Sync {
         Store.accToken = d.optString("token")
         Store.accUser = d.optString("username")
         syncNow()
+        Site.refresh()
     }
 
     suspend fun signOut() {
         runCatching { call("logout", JSONObject()) }
         Store.accToken = ""
         Store.accUser = ""
+        Site.dropAdmin()
     }
 
     /** Hộp thoại đăng nhập / tạo tài khoản (dùng cho cả điện thoại và TV). */
@@ -222,7 +224,7 @@ object Sync {
         col.addView(user)
         col.addView(pass)
         val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle("Tài khoản SóngTV")
+            .setTitle("Tài khoản ${Site.brand}")
             .setMessage("Lưu yêu thích, video đang xem dở, kênh Bilibili theo dõi. Đăng nhập cùng tài khoản trên web / TV là xem tiếp được.")
             .setView(col)
             .setPositiveButton("Đăng nhập", null)

@@ -262,17 +262,31 @@ fun SideRail(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(48.dp)) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .background(Tv.Primary, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_tv), contentDescription = null, tint = Tv.OnPrimary, modifier = Modifier.size(26.dp))
+            // logo trơn (cùng cấu hình với web: Cài đặt → Thương hiệu & SEO)
+            val site = vn.songtv.app.Site.info
+            val logoUrl = vn.songtv.app.Site.logoUrl
+            if (logoUrl.isBlank()) {
+                androidx.compose.foundation.Image(painterResource(R.drawable.brand_logo), contentDescription = null, modifier = Modifier.size(48.dp))
+            } else {
+                coil.compose.AsyncImage(
+                    model = logoUrl,
+                    contentDescription = null,
+                    placeholder = painterResource(R.drawable.brand_logo),
+                    error = painterResource(R.drawable.brand_logo),
+                    modifier = Modifier.size(48.dp),
+                )
             }
             if (expanded) {
                 Spacer(Modifier.width(14.dp))
-                Text("SóngTV", style = MaterialTheme.typography.headlineSmall, color = Tv.Text, maxLines = 1)
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(site.name)
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Tv.Primary))
+                        append(site.accent)
+                        pop()
+                    },
+                    style = MaterialTheme.typography.headlineSmall, color = Tv.Text, maxLines = 1,
+                )
             }
         }
         Spacer(Modifier.height(14.dp))

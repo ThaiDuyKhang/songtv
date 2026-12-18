@@ -429,7 +429,8 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     rev++
                 }
             }
-            item(key = "b") {
+            val admin = vn.songtv.app.Site.info.canEdit
+            if (admin) item(key = "b") {
                 if (editing) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -466,7 +467,7 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
             }
             item(key = "r") { row("Làm mới danh sách kênh", "Tải lại") { actions.reload() } }
             item(key = "acc$rev${Store.accUser}") {
-                row("Tài khoản SóngTV", if (vn.songtv.app.Sync.loggedIn) "${Store.accUser} · đồng bộ / đăng xuất" else "Đăng nhập để xem tiếp trên mọi thiết bị") {
+                row("Tài khoản ${vn.songtv.app.Site.brand}", if (vn.songtv.app.Sync.loggedIn) "${Store.accUser}${if (admin) " · Quản trị" else ""} · đồng bộ / đăng xuất" else "Đăng nhập để xem tiếp trên mọi thiết bị") {
                     val act = context as androidx.activity.ComponentActivity
                     val done = {
                         rev++
@@ -476,7 +477,7 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     if (vn.songtv.app.Sync.loggedIn) vn.songtv.app.Sync.accountDialog(act, done) else vn.songtv.app.Sync.loginDialog(act, done)
                 }
             }
-            item(key = "bb$rev") {
+            if (admin) item(key = "bb$rev") {
                 row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt" }) {
                     vn.songtv.app.BiliLogin.ask(
                         context, "Cầu nối Bilibili", "Địa chỉ cầu nối giống ở Cài đặt của web. Nhập dấu - để tắt.",
@@ -488,7 +489,7 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     }
                 }
             }
-            item(key = "ba$rev${data.biliUser?.id}") {
+            if (admin) item(key = "ba$rev${data.biliUser?.id}") {
                 val u = data.biliUser
                 row("Tài khoản bilibili.tv", if (u != null) "${u.name} · bấm để đăng xuất" else "Chưa đăng nhập · bấm để quét QR") {
                     if (u != null) {

@@ -131,6 +131,8 @@ class TvActivity : ComponentActivity() {
             }
         }
         vn.songtv.app.Sync.syncInBackground()
+        // thương hiệu + quyền quản trị (Site.info là state Compose nên giao diện tự vẽ lại)
+        lifecycleScope.launch { vn.songtv.app.Site.refresh() }
         data.bump() // quay về từ trình phát: cập nhật "Xem tiếp", yêu thích
     }
 

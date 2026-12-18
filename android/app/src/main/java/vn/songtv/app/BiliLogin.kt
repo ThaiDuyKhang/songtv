@@ -63,7 +63,7 @@ object BiliLogin {
             }
         }
         dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            ask(ctx, "Dùng chung phiên với web", "Trên web SóngTV đã đăng nhập: Cài đặt → Mã phiên (cho app) → Chép, rồi dán vào đây. Hai bên dùng chung cầu nối thì mới dùng chung được.", "32 ký tự") { v ->
+            ask(ctx, "Dùng chung phiên với web", "Trên web ${Site.brand} đã đăng nhập: Cài đặt → Mã phiên (cho app) → Chép, rồi dán vào đây. Hai bên dùng chung cầu nối thì mới dùng chung được.", "32 ký tự") { v ->
                 val sid = v.trim().lowercase()
                 if (!Regex("^[a-f0-9]{32}$").matches(sid)) {
                     toast("Mã phiên phải gồm 32 ký tự 0-9, a-f")

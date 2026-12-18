@@ -23,6 +23,9 @@ class SettingsTab(private val act: MainActivity, root: View) {
         build()
     }
 
+    /** Vẽ lại (khi đổi quyền quản trị / thương hiệu). */
+    fun refresh() = build()
+
     private fun build() {
         list.removeAllViews()
 
@@ -43,16 +46,18 @@ class SettingsTab(private val act: MainActivity, root: View) {
         toggle("Tự mở cửa sổ nhỏ khi thoát", "Đang xem mà bấm Home thì video thu thành cửa sổ nổi (Android 8+)", Store.autoPip) { Store.autoPip = it }
         toggle("Mở trình phát ở chế độ toàn màn hình", "Tắt: video ở trên, danh sách kênh ở dưới", Store.startFullscreen) { Store.startFullscreen = it }
 
+        // Cầu nối, nguồn dữ liệu, tài khoản bilibili.tv: chỉ tài khoản quản trị (như web)
+        val admin = Site.canEdit
         section("Nội dung")
-        row("Địa chỉ dữ liệu kênh", Store.dataBase) { editBase() }
+        if (admin) row("Địa chỉ dữ liệu kênh", Store.dataBase) { editBase() }
         row("Làm mới danh sách kênh", "Xoá bộ nhớ đệm, tải lại từ máy chủ") {
             act.loadIndex(true)
             act.toast("Đang tải lại danh sách kênh…")
         }
 
-        section("Tài khoản SóngTV")
+        section("Tài khoản ${Site.brand}")
         row(
-            if (Sync.loggedIn) Store.accUser else "Đăng nhập / tạo tài khoản",
+            if (Sync.loggedIn) Store.accUser + (if (admin) " · Quản trị" else "") else "Đăng nhập / tạo tài khoản",
             if (Sync.loggedIn) "Đồng bộ yêu thích, video đang xem dở, kênh theo dõi với web / TV · bấm để đồng bộ hoặc đăng xuất"
             else "Lưu yêu thích, video đang xem dở, kênh Bilibili theo dõi — đổi thiết bị vẫn xem tiếp (không cần tài khoản Bilibili)",
         ) {
@@ -63,42 +68,44 @@ class SettingsTab(private val act: MainActivity, root: View) {
             if (Sync.loggedIn) Sync.accountDialog(act, done) else Sync.loginDialog(act, done)
         }
 
-        section("Bilibili")
-        row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt — bấm để nhập địa chỉ" }) {
-            BiliLogin.ask(act, "Cầu nối Bilibili", "Địa chỉ cầu nối (web/bilibili-bridge) giống ở Cài đặt của web. Nhập dấu - để tắt phần Bilibili.", "https://bili.tenmien.com", Store.biliBridge) { v ->
-                Store.biliBridge = if (v == "-") "" else v
-                build()
-                act.reloadBili()
-            }
-        }
-        val account = row("Tài khoản bilibili.tv", "Đang kiểm tra…", null)
-        if (Bili.enabled) {
-            act.lifecycleScope.launch {
-                val u = runCatching { Bili.me() }
-                val user = u.getOrNull()
-                account.sub.text = when {
-                    u.isFailure -> "Lỗi: ${u.exceptionOrNull()?.message}"
-                    user != null -> "${user.name} · bấm để đăng xuất"
-                    else -> "Chưa đăng nhập · bấm để đăng nhập (QR, cookie hoặc dùng chung phiên web)"
+        if (admin) {
+            section("Bilibili")
+            row("Cầu nối Bilibili", Store.biliBridge.ifBlank { "Đang tắt — bấm để nhập địa chỉ" }) {
+                BiliLogin.ask(act, "Cầu nối Bilibili", "Địa chỉ cầu nối (web/bilibili-bridge) giống ở Cài đặt của web. Nhập dấu - để tắt phần Bilibili.", "https://bili.tenmien.com", Store.biliBridge) { v ->
+                    Store.biliBridge = if (v == "-") "" else v
+                    build()
+                    act.reloadBili()
                 }
-                account.view.isClickable = true
-                account.view.isFocusable = true
-                account.view.setOnClickListener {
-                    if (user != null) {
-                        act.lifecycleScope.launch {
-                            runCatching { Bili.logout() }
-                            build()
-                            act.reloadBili()
-                        }
-                    } else {
-                        BiliLogin.show(act) {
-                            build()
-                            act.reloadBili()
+            }
+            val account = row("Tài khoản bilibili.tv", "Đang kiểm tra…", null)
+            if (Bili.enabled) {
+                act.lifecycleScope.launch {
+                    val u = runCatching { Bili.me() }
+                    val user = u.getOrNull()
+                    account.sub.text = when {
+                        u.isFailure -> "Lỗi: ${u.exceptionOrNull()?.message}"
+                        user != null -> "${user.name} · bấm để đăng xuất"
+                        else -> "Chưa đăng nhập · bấm để đăng nhập (QR, cookie hoặc dùng chung phiên web)"
+                    }
+                    account.view.isClickable = true
+                    account.view.isFocusable = true
+                    account.view.setOnClickListener {
+                        if (user != null) {
+                            act.lifecycleScope.launch {
+                                runCatching { Bili.logout() }
+                                build()
+                                act.reloadBili()
+                            }
+                        } else {
+                            BiliLogin.show(act) {
+                                build()
+                                act.reloadBili()
+                            }
                         }
                     }
                 }
-            }
-        } else account.sub.text = "Cần nhập cầu nối trước"
+            } else account.sub.text = "Cần nhập cầu nối trước"
+        }
 
         section("Giao diện")
         val starts = listOf("home" to "Trang chủ", "bili" to "Bilibili", "browse" to "Kênh", "library" to "Thư viện")
@@ -139,10 +146,30 @@ class SettingsTab(private val act: MainActivity, root: View) {
             act.startActivity(Intent(act, vn.songtv.app.tv.TvActivity::class.java))
         }
         row("Phiên bản", "${BuildConfig.VERSION_NAME} (mã ${BuildConfig.VERSION_CODE})", null)
-        row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới trên GitHub") {
+        row("Kiểm tra cập nhật", "Bản ${BuildConfig.VERSION_NAME} · bấm để tìm bản mới") {
             Updater.check(act)
         }
+        row("Tải APK cho Android TV / máy khác", "Một file cài được cho cả điện thoại và Android TV") { apkLink() }
         row("Mẹo", "Nhấn giữ kênh để thêm yêu thích · Trong trình phát: vuốt dọc bên phải chỉnh âm lượng, bên trái chỉnh độ sáng, chạm 2 lần để phóng to", null)
+    }
+
+    /** Địa chỉ tải APK mới nhất (qua cầu nối) — nhập vào app Downloader trên TV, hoặc mở bằng trình duyệt. */
+    private fun apkLink() {
+        val url = Store.biliBridge.trimEnd('/') + "/app/apk"
+        MaterialAlertDialogBuilder(act)
+            .setTitle("Tải APK ${Site.brand}")
+            .setMessage("Trên Android TV: mở app Downloader (hoặc trình duyệt), nhập địa chỉ\n\n$url\n\nrồi cài. Lần đầu Android hỏi quyền \"cài ứng dụng không rõ nguồn gốc\", bấm Cho phép.")
+            .setPositiveButton("Tải ngay") { _, _ ->
+                runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { act.toast("Không mở được trình duyệt") }
+            }
+            .setNeutralButton("Chép địa chỉ") { _, _ ->
+                val cm = act.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("APK", url))
+                act.toast("Đã chép địa chỉ tải")
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun editBase() {
@@ -154,7 +181,7 @@ class SettingsTab(private val act: MainActivity, root: View) {
         wrap.addView(input)
         MaterialAlertDialogBuilder(act)
             .setTitle("Địa chỉ dữ liệu kênh")
-            .setMessage("Địa chỉ web SóngTV của bạn (app đọc <địa chỉ>/catalog/…). Ví dụ https://songtv.tenmien.com")
+            .setMessage("Địa chỉ web ${Site.brand} của bạn (app đọc <địa chỉ>/catalog/…). Ví dụ https://songtv.tenmien.com")
             .setView(wrap)
             .setPositiveButton("Lưu") { _, _ ->
                 val v = input.text.toString().trim()
