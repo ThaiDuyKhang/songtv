@@ -86,9 +86,7 @@ jobs:
           else
             gh release create "$tag" "$apk" --target "$GITHUB_SHA" $pre \
               --title "SóngTV Android ${{ steps.ver.outputs.name }}" \
-              --notes "APK build từ commit ${GITHUB_SHA::7} (nhánh ${{ github.ref_name }}).
-
-versionCode: ${{ steps.ver.outputs.code }}"
+              --notes "$(printf 'APK build từ commit %s (nhánh %s).\n\nversionCode: %s' "${GITHUB_SHA::7}" "${{ github.ref_name }}" "${{ steps.ver.outputs.code }}")"
           fi
           echo "APK_NAME=$(basename "$apk")" >> "$GITHUB_ENV"
           echo "APK_SIZE=$(du -h "$apk" | cut -f1)" >> "$GITHUB_ENV"
