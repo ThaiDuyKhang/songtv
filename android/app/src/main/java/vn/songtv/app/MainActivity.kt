@@ -193,11 +193,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun openLibrary(tab: Int) {
-        openTab("library")
-        library.select(tab)
-    }
-
     /** Logo và tên thương hiệu ở thanh trên (sửa ở Cài đặt → Thương hiệu & SEO trên web). */
     fun applyBrand() {
         AccountMenu.paint(findViewById(R.id.btnAccount))
