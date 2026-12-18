@@ -67,8 +67,20 @@ object Bili {
 
     private fun q(v: String) = Uri.encode(v)
 
-    /** Địa chỉ MPD để ExoPlayer phát (video luôn đi qua cầu nối). */
+    /** Địa chỉ MPD để ExoPlayer phát. */
     fun mpd(params: String) = "${Store.biliBridge.trimEnd('/')}/tv/mpd?$params&sid=${Store.biliSid}"
+
+    private const val REFERER = "https://www.bilibili.tv/"
+
+    /**
+     * Hai nguồn cho mỗi video:
+     *  1. Tải thẳng từ CDN Bilibili (app tự gửi Referer, không qua VPS → nhanh hơn, tua mượt hơn).
+     *  2. Qua cầu nối (dự phòng khi CDN chặn theo IP / mạng) — trình phát tự chuyển sang nếu nguồn 1 lỗi.
+     */
+    fun streams(params: String) = listOf(
+        Stream(mpd("$params&proxy=0"), "Bilibili · thẳng từ CDN", referer = REFERER),
+        Stream(mpd(params), "Bilibili · qua cầu nối"),
+    )
 
     private fun JSONObject.s(k: String) = optString(k).takeIf { it != "null" } ?: ""
 
@@ -88,7 +100,7 @@ object Bili {
             .filter { it.isNotBlank() }.take(2).joinToString(" · ")
         return Channel(
             id = cid, name = title, logo = o.s("cover"), groups = listOf("bilibili"), country = "BILI",
-            streams = listOf(Stream(mpd(params), "Bilibili")), note = note.ifBlank { "bilibili.tv" },
+            streams = streams(params), note = note.ifBlank { "bilibili.tv" },
         )
     }
 
@@ -171,7 +183,7 @@ object Bili {
             Channel(
                 id = "bili:ogv:$season:$ep", name = p.s("title").ifBlank { "Tập ${i + 1}" },
                 logo = p.s("cover").ifBlank { d.s("cover").ifBlank { cover } }, groups = listOf("bilibili"), country = "BILI",
-                streams = listOf(Stream(mpd("ep=${q(ep)}"), "Bilibili")), note = title,
+                streams = streams("ep=${q(ep)}"), note = title,
             )
         }
     }
