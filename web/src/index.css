@@ -131,3 +131,13 @@ img { max-width: 100%; }
       radial-gradient(circle at 85% 0%, rgba(53, 208, 186, 0.10), transparent 40%);
   }
 }
+
+/* hero kiểu Netflix (HeroCarousel) */
+@keyframes hero-kenburns { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+.hero-kenburns { animation: hero-kenburns 9s ease-out forwards; }
+@keyframes hero-float { 0%, 100% { transform: translateY(-50%); } 50% { transform: translateY(calc(-50% - 10px)); } }
+.hero-float { animation: hero-float 6s ease-in-out infinite; }
+@keyframes hero-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.hero-in { animation: hero-in .7s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes hero-progress { from { width: 0; } to { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .hero-kenburns, .hero-float, .hero-in { animation: none; } }
