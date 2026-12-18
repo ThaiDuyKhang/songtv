@@ -7,7 +7,8 @@ import { Home } from './views/Home'
 import { Browse } from './views/Browse'
 import { Library } from './views/Library'
 import { ImportView } from './views/ImportView'
-import { Bilibili } from './views/Bilibili'
+import { Bilibili, type BiliReq } from './views/Bilibili'
+import { BiliSearch } from './components/BiliSearch'
 import { Settings } from './views/Settings'
 import { Player } from './components/Player'
 import { ChannelLogo } from './components/ChannelCard'
@@ -42,6 +43,7 @@ export default function App() {
   const [related, setRelated] = useState<Channel[]>([])
 
   const [searchOpen, setSearchOpen] = useState(false)
+  const [biliReq, setBiliReq] = useState<BiliReq | null>(null)
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<SearchRow[] | null>(null)
   const [results, setResults] = useState<SearchRow[]>([])
@@ -199,7 +201,7 @@ export default function App() {
             className="ml-auto flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-sm text-chalk-400 transition hover:border-white/20 lg:max-w-[420px]"
           >
             <Search size={15} className="shrink-0" />
-            <span className="min-w-0 truncate">Tìm kênh, ví dụ: VTV, HBO, CNN...</span>
+            <span className="min-w-0 truncate">Tìm kênh TV, kênh hoặc video Bilibili…</span>
           </button>
           <button
             onClick={() => setView('settings')}
@@ -236,7 +238,7 @@ export default function App() {
             onPlay={openChannel}
           />
         )}
-        {view === 'bili' && <Bilibili onOpenSettings={() => setView('settings')} />}
+        {view === 'bili' && <Bilibili onOpenSettings={() => setView('settings')} req={biliReq} />}
         {view === 'settings' && <Settings />}
         {view === 'library' && <Library onPlay={openChannel} onBrowse={() => setView('browse')} />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
@@ -272,7 +274,7 @@ export default function App() {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Nhập tên kênh..."
+                placeholder="Tên kênh TV, kênh hoặc video Bilibili…"
                 className="min-w-0 flex-1 bg-transparent text-sm text-chalk-100 outline-none placeholder:text-chalk-400"
               />
               {searching && <Loader2 size={15} className="animate-spin text-chalk-400" />}
@@ -282,11 +284,12 @@ export default function App() {
             </div>
             <div className="max-h-[58vh] overflow-y-auto p-2">
               {query.trim().length < 2 && (
-                <p className="px-3 py-6 text-center text-xs text-chalk-400">Gõ ít nhất 2 ký tự để tìm trong hơn 10.000 kênh.</p>
+                <p className="px-3 py-6 text-center text-xs text-chalk-400">Gõ ít nhất 2 ký tự để tìm kênh truyền hình, kênh và video Bilibili.</p>
               )}
               {query.trim().length >= 2 && !searching && results.length === 0 && (
-                <p className="px-3 py-6 text-center text-xs text-chalk-400">Không tìm thấy kênh nào tên như vậy.</p>
+                <p className="px-3 py-3 text-center text-xs text-chalk-400">Không có kênh truyền hình nào tên như vậy.</p>
               )}
+              {results.length > 0 && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-chalk-500">Kênh truyền hình</p>}
               {results.map((r) => (
                 <button
                   key={r[1]}
@@ -303,6 +306,14 @@ export default function App() {
                   </span>
                 </button>
               ))}
+              <BiliSearch
+                query={query}
+                onPick={(r) => {
+                  setBiliReq({ ...r, n: Date.now() } as BiliReq)
+                  setView('bili')
+                  setSearchOpen(false)
+                }}
+              />
             </div>
           </div>
         </div>

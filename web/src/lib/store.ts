@@ -70,6 +70,22 @@ export function pushRecent(ch: Channel) {
   emit()
 }
 
+/** Thay cả danh sách (khi nhận từ tài khoản SóngTV). */
+export function replaceFav(list: Channel[]) {
+  state = { ...state, fav: Array.isArray(list) ? list.slice(0, 400) : [] }
+  write(KEY.fav, state.fav)
+  emit()
+}
+
+export function replaceRecent(list: Channel[]) {
+  state = { ...state, recent: Array.isArray(list) ? list.slice(0, 40) : [] }
+  write(KEY.recent, state.recent)
+  emit()
+}
+
+export const subscribeStore = subscribe
+export const getStore = snapshot
+
 export function addCustom(channels: Channel[]) {
   const ids = new Set(state.custom.map((c) => c.id))
   const merged = [...channels.filter((c) => !ids.has(c.id)), ...state.custom].slice(0, 5000)

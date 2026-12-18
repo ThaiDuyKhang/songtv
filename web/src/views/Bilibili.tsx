@@ -7,12 +7,23 @@ import { BiliLogin } from '../components/BiliLogin'
 import { BiliVideos } from './BiliVideos'
 
 /** Trang Bilibili: video bilibili.tv (Bstation — có tiếng Việt). Cấu hình cầu nối nằm ở Cài đặt. */
-export function Bilibili({ onOpenSettings }: { onOpenSettings: () => void }) {
+export type BiliReq =
+  | { kind: 'channel'; id: string; name: string; n: number }
+  | { kind: 'video'; target: BiliTarget; n: number }
+
+export function Bilibili({ onOpenSettings, req }: { onOpenSettings: () => void; req?: BiliReq | null }) {
   const [user, setUser] = useState<BiliUser | null | undefined>(undefined)
   const [loginOpen, setLoginOpen] = useState(false)
   const [target, setTarget] = useState<BiliTarget | null>(null)
   const [channelReq, setChannelReq] = useState<{ id: string; name: string; n: number } | null>(null)
   const [bridgeError, setBridgeError] = useState('')
+  // Yêu cầu từ ô tìm kiếm ở thanh trên: mở kênh hoặc video
+  const [seenReq, setSeenReq] = useState(0)
+  if (req && req.n !== seenReq) {
+    setSeenReq(req.n)
+    if (req.kind === 'channel') setChannelReq({ id: req.id, name: req.name, n: req.n })
+    else setTarget(req.target)
+  }
 
   useEffect(() => {
     let alive = true

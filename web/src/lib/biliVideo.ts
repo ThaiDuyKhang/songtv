@@ -166,7 +166,9 @@ export const biliApi = {
 
   home: () => call<{ rows: HomeRow[]; errors: string[] }>('tv/home'),
   row: (key: string, pn = 1) => call<Page<BiliCard>>('tv/row', { key, pn }),
-  feed: (pn = 1, refresh = false) => call<Page<BiliCard>>('tv/feed', { pn, refresh: refresh ? 1 : undefined }),
+  /** mids: kênh theo dõi lưu trong SóngTV (gộp với kênh theo dõi trên tài khoản Bilibili nếu có). */
+  feed: (pn = 1, refresh = false, mids: string[] = []) =>
+    call<Page<BiliCard>>('tv/feed', { pn, refresh: refresh ? 1 : undefined, mids: mids.length ? mids.join(',') : undefined }),
   search: (site: BiliSite, q: string, pn = 1) => call<Page<BiliCard>>(`${site}/search`, { q, pn }),
   following: (site: BiliSite, cursor?: string) => call<Page<BiliChannel>>(`${site}/following`, { cursor }),
   channel: (site: BiliSite, mid: string, pn = 1) => call<Page<BiliCard>>(`${site}/channel`, { mid, pn }),
@@ -292,3 +294,27 @@ export const BILI_ROWS = [
   { id: 'kw:hài hước', label: 'Hài hước' },
   { id: 'kw:âm nhạc', label: 'Âm nhạc' },
 ]
+
+/** Mục "đang xem dở" → thẻ video để hiện trong hàng Xem tiếp. */
+export function resumeCard(e: { kind: 'ugc' | 'ogv'; id: string; ep: string; title: string; cover: string; author: string; p: number; d: number }): BiliCard {
+  const fmt = (ms: number) => {
+    const t = Math.floor(ms / 1000)
+    const h = Math.floor(t / 3600)
+    const m = Math.floor((t % 3600) / 60)
+    const s = t % 60
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
+  }
+  return {
+    site: 'tv',
+    kind: e.kind,
+    id: e.id,
+    ep: e.ep || '',
+    title: e.title,
+    cover: e.cover,
+    author: e.author,
+    authorId: '',
+    duration: e.d ? `${fmt(e.p)} / ${fmt(e.d)}` : fmt(e.p),
+    views: '',
+    badge: 'Xem tiếp',
+  }
+}

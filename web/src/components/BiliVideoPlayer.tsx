@@ -1,3 +1,4 @@
+import { getResume, resumeKey, saveResume } from '../lib/resume'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ExternalLink, ListVideo, Loader2, Lock, LogIn, RefreshCw, Stethoscope, UserRound } from 'lucide-react'
 import {
@@ -62,6 +63,51 @@ export function BiliVideoPlayer({
       alive = false
     }
   }, [target])
+
+  // Nhớ vị trí đang xem (đồng bộ qua tài khoản SóngTV, dùng chung với app): mở lại thì xem tiếp
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !detail || !partId) return
+    const key = resumeKey(detail.kind, detail.id, detail.kind === 'ogv' ? partId : '')
+    const part = detail.parts.find((x) => x.id === partId)
+    let restored = false
+    let last = 0
+    const meta = () => ({
+      title: detail.kind === 'ogv' && part?.title ? `${detail.title} · ${part.title}` : detail.title,
+      cover: part?.cover || detail.cover,
+      author: detail.author.name,
+      kind: detail.kind,
+      id: detail.id,
+      ep: detail.kind === 'ogv' ? partId : '',
+    })
+    const store = () => {
+      if (!restored || !video.duration || !isFinite(video.duration)) return
+      saveResume(key, { ...meta(), p: video.currentTime * 1000, d: video.duration * 1000 })
+    }
+    const onMeta = () => {
+      if (restored) return
+      restored = true
+      const r = getResume(key)
+      if (r && r.p > 0 && (!video.duration || r.p / 1000 < video.duration - 30)) video.currentTime = r.p / 1000
+    }
+    const onTime = () => {
+      const now = Date.now()
+      if (now - last > 5000) {
+        last = now
+        store()
+      }
+    }
+    video.addEventListener('loadedmetadata', onMeta)
+    video.addEventListener('timeupdate', onTime)
+    video.addEventListener('pause', store)
+    if (video.readyState >= 1) onMeta()
+    return () => {
+      store()
+      video.removeEventListener('loadedmetadata', onMeta)
+      video.removeEventListener('timeupdate', onTime)
+      video.removeEventListener('pause', store)
+    }
+  }, [detail, partId, round, useMp4])
 
   // 2) Lấy luồng phát rồi gắn vào thẻ video
   useEffect(() => {

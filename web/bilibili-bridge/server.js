@@ -29,6 +29,7 @@ const zlib = require('node:zlib')
 const { UpstreamError, request, hostAllowed } = require('./lib/http')
 const session = require('./lib/session')
 const appUpdate = require('./lib/app')
+const accounts = require('./lib/accounts')
 const media = require('./lib/media')
 const tv = require('./lib/tv')
 const cn = require('./lib/cn')
@@ -70,7 +71,7 @@ function setCors(res) {
     res.setHeader('Vary', 'Origin')
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Accept,Range,X-Bili-Sid')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Accept,Range,X-Bili-Sid,Authorization')
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length,Content-Range,Accept-Ranges')
   res.setHeader('Access-Control-Max-Age', '86400')
 }
@@ -143,13 +144,13 @@ function liveUpstream(urlPath, res) {
   req.end()
 }
 
-function readBody(req) {
+function readBody(req, limit = 32 * 1024) {
   return new Promise((resolve) => {
     const chunks = []
     let size = 0
     req.on('data', (c) => {
       size += c.length
-      if (size > 32 * 1024) {
+      if (size > limit) {
         req.destroy()
         resolve({})
         return
@@ -338,13 +339,26 @@ const server = http.createServer(async (req, res) => {
     sendJSON(res, 200, {
       ok: true,
       upstream: LIVE_UPSTREAM,
-      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app'],
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof'],
       now: new Date().toISOString(),
     })
     return
   }
 
   // Cập nhật app Android (đọc Releases GitHub bằng GITHUB_TOKEN đặt trên VPS)
+  // Tài khoản SóngTV: đồng bộ yêu thích, đã xem, vị trí xem, kênh Bilibili theo dõi… giữa các thiết bị
+  const acc = path.match(/^\/acc\/([a-z]+)$/)
+  if (acc) {
+    try {
+      const body = req.method === 'POST' ? await readBody(req, 4 * 1024 * 1024) : {}
+      const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '')
+      sendJSON(res, 200, { code: 0, data: await accounts.handle(acc[1], req, body, ip) })
+    } catch (e) {
+      sendJSON(res, e.status || 500, { code: -1, message: e.message })
+    }
+    return
+  }
+
   if (path === '/app/latest' || path === '/app/apk') {
     try {
       if (path === '/app/latest') sendJSON(res, 200, { code: 0, data: await appUpdate.latest() })

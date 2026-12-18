@@ -520,16 +520,30 @@ async function allFollowings(mid, ctx) {
   return list.slice(0, 80)
 }
 
+/**
+ * Bảng tin từ các kênh: kênh theo dõi trên tài khoản Bilibili (nếu đã đăng nhập)
+ * + kênh theo dõi lưu trong tài khoản SóngTV (?mids=1,2,3 — không cần đăng nhập Bilibili).
+ */
 async function buildFeed(ctx) {
-  const mid = await myMid(ctx)
-  const chans = await allFollowings(mid, ctx)
+  const extra = String(ctx.query.mids || '')
+    .split(',')
+    .filter((x) => /^\d{1,20}$/.test(x))
+    .slice(0, 150)
+    .map((id) => ({ id, name: '' }))
+  let chans = []
+  try {
+    chans = await allFollowings(await myMid(ctx), ctx)
+  } catch (e) {
+    if (!extra.length) throw e
+  }
+  const known = new Set(chans.map((c) => String(c.id)))
+  for (const c of extra) if (!known.has(c.id)) chans.push(c)
   const per = await mapLimit(chans, 6, async (ch) => {
     try {
       const d = await api('/web/v2/user/archives', { mid: ch.id, pn: 1, ps: 12 }, ctx)
-      return (d.cards || d.archives || d.list || [])
-        .map(card)
-        .filter((c) => c && c.kind === 'ugc')
-        .map((c, i) => ({ ...c, author: c.author || ch.name, authorId: c.authorId || ch.id, _rank: i }))
+      const list = (d.cards || d.archives || d.list || []).map(card).filter((c) => c && c.kind === 'ugc')
+      if (!ch.name && list[0]?.author) ch.name = list[0].author
+      return list.map((c, i) => ({ ...c, author: c.author || ch.name, authorId: c.authorId || ch.id, _rank: i }))
     } catch {
       return []
     }
@@ -550,7 +564,7 @@ async function buildFeed(ctx) {
 }
 
 async function feed(ctx) {
-  const key = ctx.sid || 'anon'
+  const key = `${ctx.sid || 'anon'}|${String(ctx.query.mids || '').slice(0, 2000)}`
   let hit = feedCache.get(key)
   if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 5 * 60 * 1000) {
     hit = { at: Date.now(), ...(await buildFeed(ctx)) }

@@ -73,6 +73,17 @@ export function isHidden(key: LayoutKey, id: string) {
   return getLayout(key).some((e) => e.id === id && e.hidden)
 }
 
+export const subscribeLayout = (f: () => void) => {
+  listeners.add(f)
+  return () => listeners.delete(f)
+}
+export const getAllLayout = () => state
+/** Thay toàn bộ (khi nhận từ tài khoản SóngTV). */
+export function setAllLayout(v: Partial<Record<LayoutKey, LayoutEntry[]>>) {
+  state = v && typeof v === 'object' ? { ...v } : {}
+  save()
+}
+
 /** Vẽ lại component khi thứ tự thay đổi (kể cả từ trang Cài đặt). */
 export function useLayout() {
   return useSyncExternalStore(

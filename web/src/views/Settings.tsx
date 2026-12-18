@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, Settings2, UserRound } from 'lucide-react'
+import { Check, Copy, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, RefreshCw, Settings2, UserRound } from 'lucide-react'
 import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
 import { biliApi, getSid, type BiliUser } from '../lib/biliVideo'
 import { BiliLogin } from '../components/BiliLogin'
 import { OrderList, type OrderItem } from '../components/OrderList'
+import { signIn, signOut, syncNow, useSync } from '../lib/sync'
 import { HOME_SECTIONS } from '../lib/layout'
 import { BILI_ROWS } from '../lib/biliVideo'
 
@@ -66,6 +67,8 @@ export function Settings() {
       <h1 className="mb-5 flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">
         <Settings2 className="text-gold-500" size={22} /> Cài đặt
       </h1>
+
+      <AccountCard />
 
       <Card title="Cầu nối Bilibili" icon={<Plug size={16} className="text-gold-500" />}>
         <p className="text-[12.5px] leading-relaxed text-chalk-400">
@@ -145,7 +148,7 @@ export function Settings() {
       </Card>
 
       <Card title="Sắp xếp" icon={<ListOrdered size={16} className="text-gold-500" />}>
-        <p className="mb-3 text-[12.5px] text-chalk-400">Kéo thả hoặc bấm mũi tên để đổi thứ tự, bấm hình con mắt để ẩn. Lưu ngay trong trình duyệt này.</p>
+        <p className="mb-3 text-[12.5px] text-chalk-400">Kéo thả hoặc bấm mũi tên để đổi thứ tự, bấm hình con mắt để ẩn. Lưu ngay, và đồng bộ sang các thiết bị khác nếu đã đăng nhập tài khoản SóngTV.</p>
         <OrderList layoutKey="home" title="Các mục trên Trang chủ" items={HOME_SECTIONS} />
         <OrderList layoutKey="nav" title="Thanh bên (điện thoại: thanh dưới)" items={NAV_ITEMS} hideable={false} />
         <OrderList layoutKey="bili" title="Các hàng video Bilibili" items={BILI_ROWS} />
@@ -210,4 +213,102 @@ function ChannelOrder() {
     )
   if (!items.length) return null
   return <OrderList layoutKey="biliChannels" title={`Kênh Bilibili đang theo dõi · ${items.length}`} items={items} />
+}
+
+/** Tài khoản SóngTV: đồng bộ yêu thích, đã xem, vị trí xem dở, kênh Bilibili theo dõi, sắp xếp giữa các thiết bị. */
+function AccountCard() {
+  const st = useSync()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const submit = async () => {
+    setErr('')
+    setBusy(true)
+    try {
+      await signIn(username, password, mode === 'register')
+      setPassword('')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const field = 'w-full rounded-lg border border-white/[0.09] bg-ink-950 px-3 py-2.5 text-[13.5px] text-chalk-100 outline-none placeholder:text-chalk-500 focus:border-gold-500/40'
+  return (
+    <Card title="Tài khoản SóngTV" icon={<UserRound size={16} className="text-gold-500" />}>
+      {st.user ? (
+        <div>
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 sm:flex-1">
+              <p className="text-[14px] font-semibold text-chalk-100">{st.user}</p>
+              <p className="text-[12.5px] text-chalk-400">
+                {st.state === 'syncing'
+                  ? 'Đang đồng bộ…'
+                  : st.state === 'error'
+                    ? `Lỗi đồng bộ: ${st.message}`
+                    : st.last
+                      ? `Đã đồng bộ lúc ${new Date(st.last).toLocaleTimeString('vi-VN')}`
+                      : 'Đã đăng nhập'}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => void syncNow()}
+                disabled={st.state === 'syncing'}
+                className="flex items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 py-2 text-[13px] text-chalk-200 hover:bg-white/[0.12] disabled:opacity-50"
+              >
+                {st.state === 'syncing' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Đồng bộ ngay
+              </button>
+              <button onClick={() => void signOut()} className="flex items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 py-2 text-[13px] text-chalk-200 hover:bg-white/[0.12]">
+                <LogOut size={14} /> Đăng xuất
+              </button>
+            </div>
+          </div>
+          <p className="mt-3 text-[12px] leading-relaxed text-chalk-500">
+            Đồng bộ tự động: kênh yêu thích, đã xem, video Bilibili đang xem dở, kênh Bilibili theo dõi, thứ tự các mục. Đăng nhập cùng tài khoản trên điện thoại / TV là xem tiếp được.
+          </p>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+        >
+          <p className="mb-3 text-[13px] text-chalk-400">
+            Lưu yêu thích, video đang xem dở và kênh Bilibili theo dõi vào tài khoản riêng của SóngTV (không cần tài khoản Bilibili). Đổi thiết bị, đăng nhập là xem tiếp.
+          </p>
+          {st.message && <p className="mb-3 rounded-lg bg-gold-500/10 px-3 py-2 text-[12.5px] text-gold-300">{st.message}</p>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Tên đăng nhập" autoComplete="username" autoCapitalize="none" className={field} />
+            <input
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              type="password"
+              placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              className={field}
+            />
+          </div>
+          {err && <p className="mt-2 text-[12.5px] text-red-300">{err}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={busy || !username || !password}
+              className="flex items-center gap-1.5 rounded-lg bg-gold-500 px-4 py-2 text-[13px] font-semibold text-ink-950 disabled:opacity-50"
+            >
+              {busy && <Loader2 size={14} className="animate-spin" />} {mode === 'register' ? 'Tạo tài khoản' : 'Đăng nhập'}
+            </button>
+            <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="text-[12.5px] text-gold-400 hover:text-gold-300">
+              {mode === 'login' ? 'Chưa có tài khoản? Tạo mới' : 'Đã có tài khoản? Đăng nhập'}
+            </button>
+          </div>
+        </form>
+      )}
+    </Card>
+  )
 }

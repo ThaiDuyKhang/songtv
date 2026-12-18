@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, Compass, Loader2, LogIn, RefreshCw, Search, Sparkles, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Compass, History, Loader2, LogIn, Plus, RefreshCw, Search, Sparkles, Users, X } from 'lucide-react'
 import {
   BiliError,
   biliApi,
@@ -12,7 +12,10 @@ import {
   type BiliUser,
   type HomeRow,
   type Page,
+  resumeCard,
 } from '../lib/biliVideo'
+import { isFollowing, toggleFollow, useFollows, type Follow } from '../lib/follows'
+import { useContinue } from '../lib/resume'
 import { BiliChannelChip, BiliVideoCard } from '../components/BiliCards'
 import { arrange, useLayout } from '../lib/layout'
 import { getBridgeBase } from '../lib/bili'
@@ -178,6 +181,10 @@ function Explore({
   const [feed, setFeed] = useState<BiliCard[]>([])
   const [oldBridge, setOldBridge] = useState(false)
   useLayout()
+  const follows = useFollows()
+  const mids = follows.map((f) => f.id)
+  const midsKey = mids.join(',')
+  const cont = useContinue()
 
   useEffect(() => {
     let alive = true
@@ -197,16 +204,17 @@ function Explore({
           .then((h) => alive && setOldBridge(!(h?.features || []).includes('home2')))
           .catch(() => undefined)
       })
-    if (user) {
+    if (user || mids.length) {
       biliApi
-        .feed(1)
+        .feed(1, false, mids)
         .then((r) => alive && setFeed(r.items.slice(0, 16)))
         .catch(() => undefined)
     }
     return () => {
       alive = false
     }
-  }, [user])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, midsKey])
 
   return (
     <div>
@@ -223,7 +231,7 @@ function Explore({
       )}
       {!user && user !== undefined && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-ink-900 px-4 py-3 text-sm text-chalk-300">
-          Đăng nhập để thấy video mới từ các kênh bạn theo dõi và xem chất lượng cao hơn.
+          Đăng nhập bilibili.tv để xem chất lượng cao hơn. Theo dõi kênh không cần đăng nhập Bilibili: mở trang kênh rồi bấm Theo dõi.
           <button onClick={onLogin} className="flex items-center gap-1.5 rounded-full bg-gold-500 px-3 py-1.5 text-[12.5px] font-semibold text-ink-950">
             <LogIn size={13} /> Đăng nhập
           </button>
@@ -234,7 +242,16 @@ function Explore({
           <Loader2 size={16} className="animate-spin" /> Đang tải trang chủ…
         </div>
       )}
-      {arrange('bili', [{ key: 'feed', title: 'Mới từ kênh bạn theo dõi', items: user ? feed : [], hasMore: true }, ...(rows || [])], (r) => r.key)
+      {cont.length > 0 && (
+        <RowStrip
+          title="Xem tiếp"
+          icon={<History size={16} className="text-gold-500" />}
+          items={cont.map(resumeCard)}
+          onOpen={onOpen}
+          onAuthor={onAuthor}
+        />
+      )}
+      {arrange('bili', [{ key: 'feed', title: 'Mới từ kênh bạn theo dõi', items: user || mids.length ? feed : [], hasMore: true }, ...(rows || [])], (r) => r.key)
         .filter((r) => r.items.length)
         .map((r) => (
           <RowStrip
@@ -277,9 +294,14 @@ function Following({
   channels: (items: BiliChannel[]) => React.ReactNode
 }) {
   const [filter, setFilter] = useState<'all' | 'list' | BiliChannel>('all')
-  const [chans, setChans] = useState<BiliChannel[]>([])
+  const [biliChans, setChans] = useState<BiliChannel[]>([])
   const [rev, setRev] = useState(0)
   useLayout()
+  // Kênh theo dõi trong SóngTV (đồng bộ qua tài khoản SóngTV) + kênh theo dõi trên Bilibili (nếu đăng nhập)
+  const follows = useFollows()
+  const mids = follows.map((f) => f.id)
+  const asChan = (f: Follow): BiliChannel => ({ site: 'tv', id: f.id, name: f.name, face: f.face, sign: '', fans: '' })
+  const chans = [...follows.map(asChan), ...biliChans.filter((c) => !follows.some((f) => f.id === c.id))]
 
   const chip = (active: boolean) =>
     `flex shrink-0 items-center gap-2 rounded-full py-1.5 pr-3.5 text-[12.5px] transition ${
@@ -309,9 +331,9 @@ function Following({
 
       {filter === 'all' && (
         <Feed<BiliCard>
-          key={`feed:${rev}`}
+          key={`feed:${rev}:${mids.join(',')}`}
           load={async (pn) => {
-            const r = await biliApi.feed(pn, rev > 0 && pn === 1)
+            const r = await biliApi.feed(pn, rev > 0 && pn === 1, mids)
             if (r.channels) setChans(r.channels)
             return r
           }}
@@ -330,8 +352,18 @@ function Following({
       )}
       {filter === 'list' && (
         <Feed<BiliChannel>
-          key="list"
-          load={(_pn, cursor) => biliApi.following('tv', cursor)}
+          key={`list:${mids.length}`}
+          load={async (_pn, cursor) => {
+            // trang đầu: kênh theo dõi trong SóngTV, sau đó tới danh sách trên Bilibili (nếu đã đăng nhập)
+            const local = !cursor ? follows.map(asChan) : []
+            try {
+              const r = await biliApi.following('tv', cursor)
+              return { ...r, items: [...local, ...r.items.filter((c) => !follows.some((f) => f.id === c.id))] }
+            } catch (e) {
+              if (local.length) return { items: local, hasMore: false }
+              throw e
+            }
+          }}
           render={channels}
           empty="Bạn chưa theo dõi kênh nào."
           onLogin={onLogin}
@@ -454,6 +486,7 @@ export function BiliVideos({
   )
 
   const userKey = user?.id || 'guest'
+  const followCount = useFollows().length
 
   return (
     <div>
@@ -507,12 +540,13 @@ export function BiliVideos({
                 {first.info?.face && (
                   <img src={first.info.face} alt="" referrerPolicy="no-referrer" className="h-14 w-14 rounded-full object-cover" />
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <h2 className="truncate font-title text-xl font-bold text-chalk-100">{first.info?.name || channel.name}</h2>
                   <p className="line-clamp-2 text-[12.5px] text-chalk-400">
                     {[first.info?.fans && `${first.info.fans} người theo dõi`, first.info?.sign].filter(Boolean).join(' · ')}
                   </p>
                 </div>
+                <FollowButton id={channel.id} name={first.info?.name || channel.name} face={first.info?.face || ''} />
               </div>
             )}
           />
@@ -586,10 +620,13 @@ export function BiliVideos({
               onFollowing={() => setSection('following')}
               onLogin={onLogin}
             />
-          ) : !user ? (
+          ) : !user && !followCount ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/[0.07] bg-ink-900 px-6 py-10 text-center">
               <Users className="text-gold-500" />
-              <p className="max-w-sm text-sm text-chalk-300">Đăng nhập tài khoản bilibili.tv để xem video mới từ các kênh bạn theo dõi.</p>
+              <p className="max-w-sm text-sm text-chalk-300">
+                Chưa theo dõi kênh nào. Tìm kênh (gõ tên kênh vào ô tìm kiếm), mở trang kênh rồi bấm <b>Theo dõi</b> — không cần tài khoản Bilibili.
+                Hoặc đăng nhập bilibili.tv để dùng danh sách theo dõi sẵn có.
+              </p>
               <button
                 onClick={onLogin}
                 className="flex items-center gap-1.5 rounded-full bg-gold-500 px-4 py-2 text-sm font-semibold text-ink-950"
@@ -603,5 +640,21 @@ export function BiliVideos({
         </section>
       )}
     </div>
+  )
+}
+
+/** Theo dõi kênh trong SóngTV (không cần tài khoản Bilibili, đồng bộ qua tài khoản SóngTV). */
+function FollowButton({ id, name, face }: { id: string; name: string; face: string }) {
+  useFollows()
+  const on = isFollowing(id)
+  return (
+    <button
+      onClick={() => toggleFollow({ id, name, face })}
+      className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition ${
+        on ? 'bg-white/[0.08] text-chalk-200 hover:bg-white/[0.14]' : 'bg-gold-500 text-ink-950 hover:bg-gold-400'
+      }`}
+    >
+      {on ? <Check size={15} /> : <Plus size={15} />} {on ? 'Đang theo dõi' : 'Theo dõi'}
+    </button>
   )
 }
