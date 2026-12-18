@@ -315,18 +315,44 @@ export function Player({
   }
 
   const toggleFull = async () => {
+    const v = winner.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+    const box = boxRef.current
     try {
-      if (!document.fullscreenElement) {
-        await boxRef.current?.requestFullscreen()
-        setFull(true)
-      } else {
+      if (document.fullscreenElement) {
         await document.exitFullscreen()
-        setFull(false)
+        return
       }
+      if (box?.requestFullscreen && document.fullscreenEnabled) {
+        await box.requestFullscreen()
+        // Android: xoay ngang theo video (truyền hình là video ngang), như trình phát của app
+        const landscape = !v || !v.videoWidth || v.videoWidth >= v.videoHeight
+        const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
+        if (landscape && o?.lock) await o.lock('landscape').catch(() => undefined)
+        return
+      }
+      // iPhone (Safari / Chrome đều dùng WebKit): chỉ cho phóng to thẻ video — mở trình phát toàn màn hình của iOS, tự xoay ngang
+      v?.webkitEnterFullscreen?.()
     } catch {
-      /* trình duyệt chặn toàn màn hình */
+      v?.webkitEnterFullscreen?.()
     }
   }
+
+  // thoát toàn màn hình (nút Back, vuốt…) → trả xoay màn hình về bình thường
+  useEffect(() => {
+    const onFs = () => {
+      const on = !!document.fullscreenElement
+      setFull(on)
+      if (!on) {
+        try {
+          screen.orientation?.unlock?.()
+        } catch {
+          /* không hỗ trợ */
+        }
+      }
+    }
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
