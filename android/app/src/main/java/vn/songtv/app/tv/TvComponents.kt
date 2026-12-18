@@ -252,8 +252,8 @@ fun SideRail(
             .fillMaxHeight()
             .width(width)
             .background(
-                if (expanded) Brush.horizontalGradient(listOf(Tv.Background, Tv.Background))
-                else Brush.horizontalGradient(listOf(Tv.Background.copy(alpha = 0.9f), Color.Transparent)),
+                // nền đặc: các hàng cuộn sang trái nằm khuất dưới menu, không lộ qua
+                Brush.horizontalGradient(listOf(Tv.Background, Tv.Background)),
             )
             .onFocusChanged { expanded = it.hasFocus }
             .focusRestorer()

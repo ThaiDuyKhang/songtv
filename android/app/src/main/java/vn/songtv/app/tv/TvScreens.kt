@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,139 +108,141 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
     val tint by animateColorAsState(current?.let { channelHue(it.id) } ?: Tv.Surface, tween(600), label = "tint")
 
     Box(Modifier.fillMaxSize().background(Tv.Background)) {
-        // ảnh nền tràn khung phía trên
-        Box(Modifier.fillMaxWidth().height(380.dp)) {
-            if (isBili) {
-                // ảnh dọc + "Nền mờ + poster": nền tối mờ, poster rõ bên phải; còn lại phủ kín khung, zoom chậm nếu bật
-                var portrait by remember(current!!.id) { mutableStateOf(false) }
-                val zoom = remember(current.id) { androidx.compose.animation.core.Animatable(1f) }
-                val posterMode = portrait && heroCfg.heroFit == "poster"
-                LaunchedEffect(current.id, heroCfg.heroZoom, posterMode) {
-                    zoom.snapTo(1f)
-                    if (heroCfg.heroZoom && !posterMode) zoom.animateTo(1.12f, tween(vn.songtv.app.Hero.DURATION_MS.toInt()))
-                }
-                coil.compose.AsyncImage(
-                    model = current.logo,
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    onSuccess = { st -> st.result.drawable.let { d -> portrait = d.intrinsicHeight > d.intrinsicWidth * 0.9 } },
-                    alpha = if (posterMode) 0.3f else 1f,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
-                )
-                if (posterMode) {
-                    coil.compose.AsyncImage(
-                        model = current.logo,
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 90.dp, top = 20.dp).size(210.dp, 300.dp).clip(RoundedCornerShape(16.dp)),
-                    )
-                }
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.85f), Tv.Background), center = androidx.compose.ui.geometry.Offset(1500f, 260f), radius = 1300f)),
-                )
-                if (current != null) {
-                    ChannelArt(
-                        current,
-                        Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 70.dp)
-                            .size(420.dp, 236.dp)
-                            .clip(RoundedCornerShape(20.dp)),
-                        big = true,
-                    )
+        // hero là mục đầu của danh sách: bấm xuống các hàng là banner trôi lên, không che hàng
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 60.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "hero") {
+                Box(Modifier.fillMaxWidth().height(330.dp).clipToBounds()) {
+                      if (isBili) {
+                          // ảnh dọc + "Nền mờ + poster": nền tối mờ, poster rõ bên phải; còn lại phủ kín khung
+                          var portrait by remember(current!!.id) { mutableStateOf(false) }
+                          val zoom = remember(current.id) { androidx.compose.animation.core.Animatable(1f) }
+                          val posterMode = portrait && heroCfg.heroFit == "poster"
+                          LaunchedEffect(current.id, heroCfg.heroZoom, posterMode) {
+                              zoom.snapTo(1f)
+                              // TV: không zoom (ảnh phóng to bị lòi khỏi khung) — chỉ web / điện thoại có hiệu ứng này
+                          }
+                          coil.compose.AsyncImage(
+                              model = current.logo,
+                              contentDescription = null,
+                              contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                              onSuccess = { st -> st.result.drawable.let { d -> portrait = d.intrinsicHeight > d.intrinsicWidth * 0.9 } },
+                              alpha = if (posterMode) 0.3f else 1f,
+                              modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                          )
+                          if (posterMode) {
+                              coil.compose.AsyncImage(
+                                  model = current.logo,
+                                  contentDescription = null,
+                                  contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                  modifier = Modifier.align(Alignment.CenterEnd).padding(end = 90.dp, top = 20.dp).size(210.dp, 300.dp).clip(RoundedCornerShape(16.dp)),
+                              )
+                          }
+                      } else {
+                          Box(
+                              Modifier
+                                  .fillMaxSize()
+                                  .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.85f), Tv.Background), center = androidx.compose.ui.geometry.Offset(1500f, 260f), radius = 1300f)),
+                          )
+                          if (current != null) {
+                              ChannelArt(
+                                  current,
+                                  Modifier
+                                      .align(Alignment.CenterEnd)
+                                      .padding(end = 70.dp)
+                                      .size(420.dp, 236.dp)
+                                      .clip(RoundedCornerShape(20.dp)),
+                                  big = true,
+                              )
+                          }
+                      }
+                      Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tv.Background, Tv.Background.copy(alpha = 0.85f), Color.Transparent), endX = 1300f)))
+                      Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Tv.Background.copy(alpha = 0.6f), Tv.Background), startY = 160f)))
+                      // chữ + nút của hero
+                      Column(
+                          Modifier
+                              .fillMaxWidth()
+                              .height(300.dp)
+                              .padding(start = Tv.ContentStart, end = Tv.Gutter, top = 50.dp),
+                      ) {
+                          if (current != null) {
+                              Box(
+                                  Modifier.background(if (isBili) Tv.Primary else Color(0xFFDC2626), RoundedCornerShape(5.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                              ) {
+                                  Text(
+                                      if (showFocus && !isBili) "ĐANG CHỌN · TRỰC TIẾP" else vn.songtv.app.Hero.badge(current),
+                                      style = MaterialTheme.typography.labelSmall,
+                                      color = if (isBili) Tv.OnPrimary else Color.White,
+                                  )
+                              }
+                              Spacer(Modifier.height(10.dp))
+                              Text(current.name, style = MaterialTheme.typography.displaySmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.dp))
+                              Spacer(Modifier.height(8.dp))
+                              Text(
+                                  if (isBili) vn.songtv.app.Hero.meta(current) else listOf(channelMeta(current), "${current.streams.size} nguồn phát").filter { it.isNotBlank() }.joinToString(" · "),
+                                  style = MaterialTheme.typography.titleMedium,
+                                  color = Tv.TextDim,
+                                  maxLines = 2,
+                                  modifier = Modifier.widthIn(max = 760.dp),
+                              )
+                              Spacer(Modifier.height(18.dp))
+                              Row(verticalAlignment = Alignment.CenterVertically) {
+                                  TvFocusable(
+                                      onClick = { actions.play(current, if (showFocus) listOf(current) else slides, "Nổi bật") },
+                                      modifier = Modifier.height(48.dp),
+                                      shape = RoundedCornerShape(12.dp),
+                                      ring = false,
+                                      container = Color.White.copy(alpha = 0.92f),
+                                      focusedContainer = Tv.Primary,
+                                  ) { _ ->
+                                      Text(
+                                          if (isBili) "▶  Phát" else "▶  Xem ngay",
+                                          style = MaterialTheme.typography.titleMedium,
+                                          color = Tv.Background,
+                                          modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                                      )
+                                  }
+                                  Spacer(Modifier.width(16.dp))
+                                  // chấm vị trí slide
+                                  if (!showFocus && slides.size > 1) slides.indices.forEach { i ->
+                                      Box(
+                                          Modifier
+                                              .padding(horizontal = 3.dp)
+                                              .size(if (i == idx % slides.size) 22.dp else 8.dp, 8.dp)
+                                              .background(if (i == idx % slides.size) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+                                      )
+                                  }
+                              }
+                          } else if (data.loading) {
+                              CircularProgressIndicator(color = Tv.Primary)
+                          }
+                      }
                 }
             }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tv.Background, Tv.Background.copy(alpha = 0.85f), Color.Transparent), endX = 1300f)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Tv.Background.copy(alpha = 0.6f), Tv.Background), startY = 160f)))
-        }
-        Column(Modifier.fillMaxSize()) {
-            // chữ + nút của hero
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .height(300.dp)
-                    .padding(start = Tv.ContentStart, end = Tv.Gutter, top = 50.dp),
-            ) {
-                if (current != null) {
-                    Box(
-                        Modifier.background(if (isBili) Tv.Primary else Color(0xFFDC2626), RoundedCornerShape(5.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            if (showFocus && !isBili) "ĐANG CHỌN · TRỰC TIẾP" else vn.songtv.app.Hero.badge(current),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isBili) Tv.OnPrimary else Color.White,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(current.name, style = MaterialTheme.typography.displaySmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (isBili) vn.songtv.app.Hero.meta(current) else listOf(channelMeta(current), "${current.streams.size} nguồn phát").filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Tv.TextDim,
-                        maxLines = 2,
-                        modifier = Modifier.widthIn(max = 760.dp),
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TvFocusable(
-                            onClick = { actions.play(current, if (showFocus) listOf(current) else slides, "Nổi bật") },
-                            modifier = Modifier.height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            ring = false,
-                            container = Color.White.copy(alpha = 0.92f),
-                            focusedContainer = Tv.Primary,
-                        ) { _ ->
-                            Text(
-                                if (isBili) "▶  Phát" else "▶  Xem ngay",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Tv.Background,
-                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        // chấm vị trí slide
-                        if (!showFocus && slides.size > 1) slides.indices.forEach { i ->
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(if (i == idx % slides.size) 22.dp else 8.dp, 8.dp)
-                                    .background(if (i == idx % slides.size) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
-                            )
-                        }
-                    }
-                } else if (data.loading) {
-                    CircularProgressIndicator(color = Tv.Primary)
-                }
+            item(key = "err") {
+                  if (data.error != null && rows.isEmpty()) {
+                      Text(
+                          data.error ?: "",
+                          style = MaterialTheme.typography.bodyLarge,
+                          color = Tv.TextDim,
+                          modifier = Modifier.padding(start = Tv.ContentStart, top = 20.dp),
+                      )
+                  }
             }
-            if (data.error != null && rows.isEmpty()) {
-                Text(
-                    data.error ?: "",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Tv.TextDim,
-                    modifier = Modifier.padding(start = Tv.ContentStart, top = 20.dp),
+            items(rows, key = { it.first }) { (title, list) ->
+                ChannelRow(
+                    title = title,
+                    items = list,
+                    onPlay = { ch, l -> actions.play(ch, l, title) },
+                    onFocusChannel = {
+                        spot = it
+                        focusMoves++
+                    },
+                    onLongClick = actions.toggleFav,
+                    firstFocus = if (title == rows.firstOrNull()?.first) firstFocus else null,
                 )
-            }
-            LazyColumn(
-                contentPadding = PaddingValues(top = 6.dp, bottom = 60.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(rows, key = { it.first }) { (title, list) ->
-                    ChannelRow(
-                        title = title,
-                        items = list,
-                        onPlay = { ch, l -> actions.play(ch, l, title) },
-                        onFocusChannel = {
-                            spot = it
-                            focusMoves++
-                        },
-                        onLongClick = actions.toggleFav,
-                        firstFocus = if (title == rows.firstOrNull()?.first) firstFocus else null,
-                    )
-                }
             }
         }
     }
