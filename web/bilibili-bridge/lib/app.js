@@ -37,10 +37,22 @@ class AppError extends Error {
   }
 }
 
+/** a mới hơn b? So versionCode (nếu cả hai có), không thì so từng số của versionName (2.12.1 > 2.9.0). */
+function newer(a, b) {
+  if (a.versionCode && b.versionCode && a.versionCode !== b.versionCode) return a.versionCode > b.versionCode
+  const x = a.versionName.split('.').map(Number)
+  const y = b.versionName.split('.').map(Number)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0)
+    if (d) return d > 0
+  }
+  return false
+}
+
 /** Bản APK mới nhất trên nhánh chính (bỏ bản thử nghiệm / ảnh thử). */
 async function latest() {
   if (cache.data && Date.now() - cache.at < 5 * 60 * 1000) return cache.data
-  const r = await gh('/releases?per_page=20')
+  const r = await gh('/releases?per_page=100')
   if (r.status === 404 || r.status === 401) {
     throw new AppError(
       readToken() ? 'Token GitHub không đọc được repo (kiểm tra quyền Contents: Read)' : 'Repo private: cầu nối cần biến GITHUB_TOKEN để đọc Releases',
@@ -49,6 +61,8 @@ async function latest() {
   }
   if (!r.ok) throw new AppError(`GitHub trả lỗi ${r.status}`)
   const list = await r.json()
+  // GitHub không xếp theo thời gian (2.9.0 có thể đứng trước 2.12.1) → tự chọn bản có versionCode / số phiên bản lớn nhất
+  let best = null
   for (const rel of list) {
     const m = /^android-v(\d+(?:\.\d+)*)$/.exec(rel.tag_name || '')
     if (!m || rel.draft || rel.prerelease) continue
@@ -66,8 +80,11 @@ async function latest() {
       notes: rel.body || '',
       published: rel.published_at,
     }
-    cache = { at: Date.now(), data }
-    return data
+    if (!best || newer(data, best)) best = data
+  }
+  if (best) {
+    cache = { at: Date.now(), data: best }
+    return best
   }
   throw new AppError('Chưa có bản APK nào trên Releases', 404)
 }
