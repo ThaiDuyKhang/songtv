@@ -21,12 +21,12 @@ function readToken() {
     return ''
   }
 }
-const TOKEN = readToken()
 let cache = { at: 0, data: null }
 
 function gh(path, accept = 'application/vnd.github+json') {
   const headers = { Accept: accept, 'User-Agent': 'songtv-bridge', 'X-GitHub-Api-Version': '2022-11-28' }
-  if (TOKEN) headers.Authorization = `Bearer ${TOKEN}`
+  const token = readToken()
+  if (token) headers.Authorization = `Bearer ${token}`
   return fetch(`https://api.github.com/repos/${REPO}${path}`, { headers, redirect: 'follow' })
 }
 
@@ -43,7 +43,7 @@ async function latest() {
   const r = await gh('/releases?per_page=20')
   if (r.status === 404 || r.status === 401) {
     throw new AppError(
-      TOKEN ? 'Token GitHub không đọc được repo (kiểm tra quyền Contents: Read)' : 'Repo private: cầu nối cần biến GITHUB_TOKEN để đọc Releases',
+      readToken() ? 'Token GitHub không đọc được repo (kiểm tra quyền Contents: Read)' : 'Repo private: cầu nối cần biến GITHUB_TOKEN để đọc Releases',
       503,
     )
   }
