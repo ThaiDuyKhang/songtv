@@ -12,6 +12,8 @@
  * Đăng nhập QR: https://passport.bilibili.tv/x/intl/passport-login/qrcode/auth/{url,fetch}
  */
 const crypto = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
 const { getJSON, request, UpstreamError, cookieToObj, objToCookie } = require('./http')
 const session = require('./session')
 const { stripHtml, img, duration, count, str, pick, preferAvc, mapLimit, toTs } = require('./common')
@@ -56,16 +58,78 @@ async function cookieFor(ctx, override) {
   return objToCookie({ ...b, ...cookieToObj(sess) })
 }
 
-// Bilibili chặn tạm IP máy chủ (HTTP 412 / mã -412) khi gọi dồn dập → nghỉ một lúc, dùng dữ liệu đã lưu
-let blockedUntil = 0
+// ---------------------------------------------------------------------------
+// Bộ nhớ tạm dùng chung cho mọi người dùng (lưu cả xuống ổ đĩa): người sau mở trùng video / tìm trùng thì lấy ra ngay,
+// không gọi Bilibili. Bị Bilibili chặn (HTTP 412) thì chỉ nghỉ đúng loại yêu cầu đó và trả bản đã lưu (cũ tới 3 ngày).
+// ---------------------------------------------------------------------------
+const CACHE_FILE = path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'tv-cache.json')
+const MIN = 60 * 1000
+const TTL = {
+  '/web/v2/search_v2': 30 * MIN,
+  '/web/v2/home/recommend': 30 * MIN,
+  '/web/v2/ogv/timeline': 60 * MIN,
+  '/web/v2/ugc/play/info': 24 * 60 * MIN,
+  '/web/v2/ogv/play/season_info': 24 * 60 * MIN,
+  '/web/v2/ogv/play/episodes': 6 * 60 * MIN,
+  '/web/playurl': 25 * MIN, // link CDN có hạn dùng vài giờ
+  '/web/v2/user/archives': 30 * MIN,
+}
+const STALE_MAX = 3 * 24 * 60 * MIN
+const store = new Map() // key -> { at, data }
+let dirty = false
+try {
+  const raw = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'))
+  for (const [k, v] of Object.entries(raw)) if (Date.now() - v.at < STALE_MAX) store.set(k, v)
+} catch {
+  /* chưa có */
+}
+setInterval(() => {
+  if (!dirty) return
+  dirty = false
+  try {
+    for (const [k, v] of store) if (Date.now() - v.at > STALE_MAX) store.delete(k)
+    while (store.size > 8000) store.delete(store.keys().next().value)
+    fs.mkdirSync(path.dirname(CACHE_FILE), { recursive: true })
+    fs.writeFileSync(CACHE_FILE, JSON.stringify(Object.fromEntries(store)))
+  } catch {
+    /* bỏ qua */
+  }
+}, 60 * 1000).unref()
+
+const blockedUntil = new Map() // path -> ms
 const isBlock = (e) => /HTTP 412|HTTP 429|-412|-352/.test(String(e && e.message)) || e?.code === -412 || e?.code === -352
-function blockedError() {
-  const s = Math.max(1, Math.ceil((blockedUntil - Date.now()) / 1000))
+function blockedError(p) {
+  const s = Math.max(1, Math.ceil(((blockedUntil.get(p) || 0) - Date.now()) / 1000))
   return new UpstreamError(`Bilibili đang tạm chặn máy chủ vì nhiều yêu cầu, thử lại sau khoảng ${s} giây`, 429, -412)
 }
+/** Còn đang bị chặn loại yêu cầu này? (bảng tin dùng để bỏ bớt bước không cần) */
+const isBlocked = (p) => Date.now() < (blockedUntil.get(p) || 0)
 
 async function api(path, params, ctx) {
-  if (Date.now() < blockedUntil) throw blockedError()
+  const ttl = TTL[path]
+  const logged = !!session.get(ctx.sid, SITE)
+  // link phát phụ thuộc đăng nhập (chất lượng cao / VIP) → tách bộ nhớ theo có / không đăng nhập
+  const key = ttl ? `${path}?${new URLSearchParams({ l: locale(ctx.query), ...params, ...(path === '/web/playurl' && logged ? { _u: ctx.sid } : {}) })}` : ''
+  const hit = key ? store.get(key) : null
+  if (hit && Date.now() - hit.at < ttl) return hit.data
+  if (isBlocked(path)) {
+    if (hit) return hit.data
+    throw blockedError(path)
+  }
+  try {
+    const data = await apiFetch(path, params, ctx)
+    if (key) {
+      store.set(key, { at: Date.now(), data })
+      dirty = true
+    }
+    return data
+  } catch (e) {
+    if (hit && (e.status === 429 || e.status >= 500)) return hit.data // Bilibili lỗi / chặn → dùng bản cũ
+    throw e
+  }
+}
+
+async function apiFetch(path, params, ctx) {
   const qs = new URLSearchParams({ s_locale: locale(ctx.query), platform: 'web', ...params })
   const get = async () =>
     getJSON(`${API}${path}?${qs}`, {
@@ -86,8 +150,9 @@ async function api(path, params, ctx) {
       if (json.code === -412 || json.code === -352) throw Object.assign(new Error('-412'), { code: json.code })
     } catch (e2) {
       if (!isBlock(e2)) throw e2
-      blockedUntil = Date.now() + 90 * 1000
-      throw blockedError()
+      // chỉ nghỉ loại yêu cầu bị chặn (bảng tin bị chặn thì xem video vẫn chạy)
+      blockedUntil.set(path, Date.now() + 90 * 1000)
+      throw blockedError(path)
     }
   }
   if (json.code === 0) return json.data || {}
@@ -499,23 +564,8 @@ async function following(ctx) {
   return { items, cursor: next, hasMore: !!data.has_more && !!next }
 }
 
-const chanCache = new Map() // mid|pn -> { at, data }
-const CHAN_TTL = 15 * 60 * 1000
-/** Video của một kênh (trang pn), lưu 15 phút; bị chặn thì trả bản đã lưu dù cũ. */
-async function archives(mid, pn, ctx) {
-  const key = `${mid}|${pn}`
-  const hit = chanCache.get(key)
-  if (hit && Date.now() - hit.at < CHAN_TTL) return hit.data
-  try {
-    const data = await api('/web/v2/user/archives', { mid, pn, ps: 20 }, ctx)
-    if (chanCache.size > 3000) chanCache.clear()
-    chanCache.set(key, { at: Date.now(), data })
-    return data
-  } catch (e) {
-    if (hit && e.status === 429) return hit.data
-    throw e
-  }
-}
+/** Video của một kênh (trang pn) — qua bộ nhớ tạm chung 30 phút. */
+const archives = (mid, pn, ctx) => api('/web/v2/user/archives', { mid, pn, ps: 20 }, ctx)
 
 async function channelVideos(ctx) {
   const mid = String(ctx.query.mid || '')
@@ -584,6 +634,8 @@ async function buildFeed(ctx) {
   }
   const known = new Set(chans.map((c) => String(c.id)))
   for (const c of extra) if (!known.has(c.id)) chans.push(c)
+  // chỉ kênh đang theo dõi, tối đa 30 kênh (mỗi kênh 1 yêu cầu, có bộ nhớ tạm 30 phút)
+  chans = chans.slice(0, 30)
   const per = await mapLimit(chans, 3, async (ch) => {
     try {
       const d = await archives(ch.id, 1, ctx)
@@ -595,11 +647,9 @@ async function buildFeed(ctx) {
     }
   })
   const all = per.flat()
-  // Thẻ không kèm ngày đăng → hỏi ngày của 3 video đầu mỗi kênh (danh sách kênh vốn xếp mới → cũ), tối đa 120 video
-  const need = all.filter((c) => !c.ts && c._rank < 3).slice(0, 120)
-  await mapLimit(need, 4, async (c) => {
-    c.ts = Date.now() < blockedUntil ? 0 : await pubTs(c.id, ctx)
-  })
+  // Không hỏi ngày đăng từng video nữa (mỗi video 1 yêu cầu → dễ bị Bilibili chặn):
+  // video có ngày thì xếp theo ngày, không có thì xen kẽ theo thứ tự mới → cũ của từng kênh
+  for (const c of all) if (!c.ts && c.id && pubCache.has(c.id)) c.ts = pubCache.get(c.id)
   const seen = new Set()
   const items = all
     .filter((c) => c.ts || c._rank < 6)
@@ -612,11 +662,11 @@ async function buildFeed(ctx) {
 async function feed(ctx) {
   const key = `${ctx.sid || 'anon'}|${String(ctx.query.mids || '').slice(0, 2000)}`
   let hit = feedCache.get(key)
-  if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 15 * 60 * 1000) {
+  if (!hit || ctx.query.refresh === '1' || Date.now() - hit.at > 30 * 60 * 1000) {
     try {
       const fresh = { at: Date.now(), ...(await buildFeed(ctx)) }
       // đang bị chặn mà danh sách mới rỗng → giữ bản cũ
-      if (!(hit && !fresh.items.length && Date.now() < blockedUntil)) hit = fresh
+      if (!(hit && !fresh.items.length && isBlocked('/web/v2/user/archives'))) hit = fresh
     } catch (e) {
       if (!hit) throw e
     }
