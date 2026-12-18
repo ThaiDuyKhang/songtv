@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, RefreshCw, Settings2, UserRound } from 'lucide-react'
+import { Check, Copy, Download, Info, ListOrdered, Loader2, LogIn, LogOut, Plug, RefreshCw, Settings2, ShieldCheck, Smartphone, Tv, UserRound } from 'lucide-react'
 import { getBridgeBase, isBridgeConfigured, setBridgeBase, testBridge } from '../lib/bili'
 import { biliApi, getSid, type BiliUser } from '../lib/biliVideo'
 import { BiliLogin } from '../components/BiliLogin'
@@ -8,6 +8,7 @@ import { signIn, signOut, syncNow, useSync } from '../lib/sync'
 import { HOME_SECTIONS } from '../lib/layout'
 import { BILI_ROWS } from '../lib/biliVideo'
 import { BrandSettings } from '../components/BrandSettings'
+import { brandName, loadSite, useSite, useSiteEditable } from '../lib/site'
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ' },
@@ -36,6 +37,7 @@ export function Settings() {
   const [testing, setTesting] = useState(false)
   const [user, setUser] = useState<BiliUser | null | undefined>(undefined)
   const [loginOpen, setLoginOpen] = useState(false)
+  const { canEdit } = useSiteEditable()
   const [rev, setRev] = useState(0)
 
   useEffect(() => {
@@ -65,12 +67,17 @@ export function Settings() {
 
   return (
     <div className="mx-auto w-full max-w-[860px] px-4 pb-24 pt-5 lg:pb-10">
+      <AdminWatch />
       <h1 className="mb-5 flex items-center gap-2 font-title text-2xl font-bold text-chalk-100">
         <Settings2 className="text-gold-500" size={22} /> Cài đặt
       </h1>
 
       <AccountCard />
 
+      <AppDownload />
+
+      {canEdit && (
+        <>
       <BrandSettings Card={Card} />
 
       <Card title="Cầu nối Bilibili" icon={<Plug size={16} className="text-gold-500" />}>
@@ -149,6 +156,8 @@ export function Settings() {
           </div>
         )}
       </Card>
+        </>
+      )}
 
       <Card title="Sắp xếp" icon={<ListOrdered size={16} className="text-gold-500" />}>
         <p className="mb-3 text-[12.5px] text-chalk-400">Kéo thả hoặc bấm mũi tên để đổi thứ tự, bấm hình con mắt để ẩn. Lưu ngay, và đồng bộ sang các thiết bị khác nếu đã đăng nhập tài khoản SóngTV.</p>
@@ -160,8 +169,9 @@ export function Settings() {
 
       <Card title="Giới thiệu" icon={<Info size={16} className="text-gold-500" />}>
         <p className="text-[12.5px] leading-relaxed text-chalk-400">
-          SóngTV chỉ là trình phát: danh sách kênh truyền hình lấy từ dữ liệu công khai của iptv-org, video Bilibili phát
-          từ bilibili.tv qua cầu nối của bạn. Cài đặt được lưu trong trình duyệt này.
+          {canEdit
+            ? 'Trình phát: danh sách kênh truyền hình lấy từ dữ liệu công khai của iptv-org, video Bilibili phát từ bilibili.tv qua cầu nối của bạn. Cài đặt được lưu trong trình duyệt này.'
+            : 'Xem truyền hình, phim và video Bilibili vietsub trên web, điện thoại và Android TV. Đăng nhập tài khoản để lưu yêu thích và xem tiếp trên mọi thiết bị.'}
         </p>
       </Card>
 
@@ -221,6 +231,8 @@ function ChannelOrder() {
 /** Tài khoản SóngTV: đồng bộ yêu thích, đã xem, vị trí xem dở, kênh Bilibili theo dõi, sắp xếp giữa các thiết bị. */
 function AccountCard() {
   const st = useSync()
+  const { canEdit } = useSiteEditable()
+  const brand = brandName(useSite())
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -242,12 +254,19 @@ function AccountCard() {
 
   const field = 'w-full rounded-lg border border-white/[0.09] bg-ink-950 px-3 py-2.5 text-[13.5px] text-chalk-100 outline-none placeholder:text-chalk-500 focus:border-gold-500/40'
   return (
-    <Card title="Tài khoản SóngTV" icon={<UserRound size={16} className="text-gold-500" />}>
+    <Card title={`Tài khoản ${brand}`} icon={<UserRound size={16} className="text-gold-500" />}>
       {st.user ? (
         <div>
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 sm:flex-1">
-              <p className="text-[14px] font-semibold text-chalk-100">{st.user}</p>
+              <p className="flex items-center gap-2 text-[14px] font-semibold text-chalk-100">
+                {st.user}
+                {canEdit && (
+                  <span className="flex items-center gap-1 rounded-full bg-gold-500/15 px-2 py-0.5 text-[11px] font-semibold text-gold-400">
+                    <ShieldCheck size={12} /> Quản trị
+                  </span>
+                )}
+              </p>
               <p className="text-[12.5px] text-chalk-400">
                 {st.state === 'syncing'
                   ? 'Đang đồng bộ…'
@@ -283,7 +302,7 @@ function AccountCard() {
           }}
         >
           <p className="mb-3 text-[13px] text-chalk-400">
-            Lưu yêu thích, video đang xem dở và kênh Bilibili theo dõi vào tài khoản riêng của SóngTV (không cần tài khoản Bilibili). Đổi thiết bị, đăng nhập là xem tiếp.
+            Lưu yêu thích, video đang xem dở và kênh Bilibili theo dõi vào tài khoản riêng của {brand} (không cần tài khoản Bilibili). Đổi thiết bị, đăng nhập là xem tiếp.
           </p>
           {st.message && <p className="mb-3 rounded-lg bg-gold-500/10 px-3 py-2 text-[12.5px] text-gold-300">{st.message}</p>}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -311,6 +330,92 @@ function AccountCard() {
             </button>
           </div>
         </form>
+      )}
+    </Card>
+  )
+}
+
+/** Đăng nhập / đăng xuất thì hỏi lại cầu nối xem tài khoản có quyền quản trị không. */
+function AdminWatch() {
+  const { user } = useSync()
+  useEffect(() => {
+    void loadSite()
+  }, [user])
+  return null
+}
+
+type AppInfo = { versionName: string; versionCode: number; size: number; published: string; name: string }
+
+/** Tải APK mới nhất (một file dùng chung cho điện thoại và Android TV), lấy từ Releases qua cầu nối. */
+function AppDownload() {
+  const [info, setInfo] = useState<AppInfo | null | undefined>(undefined)
+  const [err, setErr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const base = getBridgeBase()
+  const apk = `${base}/app/apk`
+
+  useEffect(() => {
+    let alive = true
+    fetch(`${base}/app/latest`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return
+        if (j.code === 0 && j.data) setInfo(j.data)
+        else {
+          setInfo(null)
+          setErr(j.message || 'Chưa có bản APK')
+        }
+      })
+      .catch(() => {
+        if (!alive) return
+        setInfo(null)
+        setErr('Không kết nối được máy chủ')
+      })
+    return () => {
+      alive = false
+    }
+  }, [base])
+
+  const mb = info ? `${(info.size / 1024 / 1024).toFixed(1)} MB` : ''
+  const day = info?.published ? new Date(info.published).toLocaleDateString('vi-VN') : ''
+  const btn = 'flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-[13.5px] font-semibold transition'
+  return (
+    <Card title="Tải app Android" icon={<Download size={16} className="text-gold-500" />}>
+      {info === undefined ? (
+        <p className="flex items-center gap-2 text-sm text-chalk-400">
+          <Loader2 size={14} className="animate-spin" /> Đang kiểm tra bản mới nhất…
+        </p>
+      ) : info ? (
+        <>
+          <p className="mb-3 text-[13px] text-chalk-400">
+            Bản mới nhất <span className="font-semibold text-chalk-100">{info.versionName}</span> · {mb} · phát hành {day}. Một file cài được cho cả
+            điện thoại và Android TV, cài đè lên bản cũ không mất dữ liệu.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <a href={apk} download={info.name} className={`${btn} bg-gold-500 text-ink-950 hover:brightness-110`}>
+              <Smartphone size={16} /> Tải cho điện thoại Android
+            </a>
+            <a href={apk} download={info.name} className={`${btn} bg-white/[0.08] text-chalk-100 hover:bg-white/[0.14]`}>
+              <Tv size={16} /> Tải cho Android TV
+            </a>
+          </div>
+          <div className="mt-3 rounded-lg bg-white/[0.04] px-3 py-2.5 text-[12px] leading-relaxed text-chalk-400">
+            Cài trên TV: mở app <span className="text-chalk-200">Downloader</span> (hoặc trình duyệt trên TV), nhập địa chỉ{' '}
+            <button
+              onClick={() => {
+                void navigator.clipboard?.writeText(apk)
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
+              }}
+              className="inline-flex items-center gap-1 rounded bg-ink-950 px-1.5 py-0.5 font-mono text-[11.5px] text-gold-300"
+            >
+              {apk} {copied ? <Check size={11} /> : <Copy size={11} />}
+            </button>{' '}
+            rồi cài. Lần đầu Android hỏi quyền "cài ứng dụng không rõ nguồn gốc", bấm Cho phép.
+          </div>
+        </>
+      ) : (
+        <p className="text-[13px] text-chalk-400">Chưa tải được thông tin app ({err}). Thử lại sau.</p>
       )}
     </Card>
   )
