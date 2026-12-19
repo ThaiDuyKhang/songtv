@@ -43,6 +43,7 @@ class SettingsTab(private val act: MainActivity, root: View) {
                 .show()
         }
         toggle("Tự chuyển nguồn khi lỗi", "Nguồn chết thì tự thử nguồn kế tiếp", Store.autoNext) { Store.autoNext = it }
+        toggle("Tải video Bilibili thẳng từ CDN", "Tắt (khuyên dùng): qua máy chủ AnTV như bản web, thường nhanh và ít đứng hơn", Store.biliDirect) { Store.biliDirect = it }
         toggle("Tự mở cửa sổ nhỏ khi thoát", "Đang xem mà bấm Home thì video thu thành cửa sổ nổi (Android 8+)", Store.autoPip) { Store.autoPip = it }
         toggle("Mở trình phát ở chế độ toàn màn hình", "Tắt: video ở trên, danh sách kênh ở dưới", Store.startFullscreen) { Store.startFullscreen = it }
 

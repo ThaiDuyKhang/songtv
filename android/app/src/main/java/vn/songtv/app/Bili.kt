@@ -77,10 +77,27 @@ object Bili {
      *  1. Tải thẳng từ CDN Bilibili (app tự gửi Referer, không qua VPS → nhanh hơn, tua mượt hơn).
      *  2. Qua cầu nối (dự phòng khi CDN chặn theo IP / mạng) — trình phát tự chuyển sang nếu nguồn 1 lỗi.
      */
-    fun streams(params: String) = listOf(
-        Stream(mpd("$params&proxy=0"), "Bilibili · thẳng từ CDN", referer = REFERER),
-        Stream(mpd(params), "Bilibili · qua cầu nối"),
-    )
+    /**
+     * Mặc định tải qua cầu nối trước (giống web — máy chủ gần, thường nhanh, ổn định), CDN Bilibili làm nguồn dự phòng.
+     * Cài đặt → "Tải video Bilibili thẳng từ CDN" để đảo thứ tự.
+     */
+    fun streams(params: String): List<Stream> {
+        val bridge = Stream(mpd(params), "Bilibili · qua máy chủ")
+        val cdn = Stream(mpd("$params&proxy=0"), "Bilibili · thẳng từ CDN", referer = REFERER)
+        return if (Store.biliDirect) listOf(cdn, bridge) else listOf(bridge, cdn)
+    }
+
+    /** Dựng lại nguồn phát theo cài đặt hiện tại (video đã lưu trong yêu thích / đã xem giữ thứ tự cũ). */
+    fun streamsFor(ch: Channel): List<Stream> {
+        val p = ch.id.split(":")
+        val params = when {
+            p.size >= 4 && p[1] == "ogv" && p[3].isNotBlank() -> "ep=${q(p[3])}"
+            p.size >= 3 && p[1] == "ogv" -> "season=${q(p[2])}"
+            p.size >= 3 && p[1] == "ugc" -> "aid=${q(p[2])}"
+            else -> return ch.streams
+        }
+        return streams(params)
+    }
 
     private fun JSONObject.s(k: String) = optString(k).takeIf { it != "null" } ?: ""
 

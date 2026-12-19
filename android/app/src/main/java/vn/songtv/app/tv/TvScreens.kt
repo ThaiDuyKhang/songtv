@@ -657,6 +657,12 @@ fun SettingsScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester)
                     rev++
                 }
             }
+            item(key = "bdirect$rev") {
+                row("Tải video Bilibili thẳng từ CDN", if (Store.biliDirect) "Bật · đang tải thẳng CDN Bilibili" else "Tắt · qua máy chủ AnTV (khuyên dùng)") {
+                    Store.biliDirect = !Store.biliDirect
+                    rev++
+                }
+            }
             item(key = "o1") {
                 row("Sắp xếp Trang chủ", "Đổi thứ tự / ẩn") {
                     vn.songtv.app.Layout.edit(context, "Các mục trên Trang chủ", "tvhome", vn.songtv.app.Layout.TV_HOME) { data.bump() }

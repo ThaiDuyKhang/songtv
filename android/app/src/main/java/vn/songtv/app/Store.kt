@@ -177,6 +177,11 @@ object Store {
         get() = prefs.getInt("ui_card", 1)
         set(v) = prefs.edit().putInt("ui_card", v).apply()
 
+    /** Video Bilibili: ưu tiên tải thẳng CDN Bilibili (mặc định tắt = qua cầu nối, giống web, thường nhanh và ổn định hơn). */
+    var biliDirect: Boolean
+        get() = prefs.getBoolean("bili_direct", false)
+        set(v) = prefs.edit().putBoolean("bili_direct", v).apply()
+
     /** Hiện "N nguồn" trên thẻ kênh. */
     var showSources: Boolean
         get() = prefs.getBoolean("ui_sources", true)

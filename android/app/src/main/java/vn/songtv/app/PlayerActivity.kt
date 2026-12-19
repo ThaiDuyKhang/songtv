@@ -348,8 +348,9 @@ class PlayerActivity : AppCompatActivity() {
         val i = ((index % list.size) + list.size) % list.size
         PlayQueue.index = i
         channel = list[i]
-        streams = channel.ordered(Store.goodUrl(channel.id)).filterNot { it.url.contains(".mpd", true) }
-            .ifEmpty { channel.streams }
+        // Bilibili: luôn theo thứ tự nguồn trong Cài đặt (mặc định qua máy chủ trước), không theo "nguồn chạy được lần trước"
+        streams = if (Bili.isBili(channel)) Bili.streamsFor(channel)
+        else channel.ordered(Store.goodUrl(channel.id)).filterNot { it.url.contains(".mpd", true) }.ifEmpty { channel.streams }
         failed.clear()
         okStreams.clear()
         manualPick = false
