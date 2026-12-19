@@ -1,3 +1,4 @@
+import { getFollows } from '../lib/follows'
 import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, TvMinimalPlay, Users } from 'lucide-react'
 import { isBridgeConfigured } from '../lib/bili'
@@ -62,9 +63,12 @@ export function BiliHome({ onOpenBili }: { onOpenBili: () => void }) {
     biliApi
       .me('tv')
       .then((r) => {
-        if (!alive || !r.login) return
-        setUser(r.user || null)
-        return biliApi.feed(1).then((f) => alive && setFeed(f.items.slice(0, 20)))
+        if (!alive) return
+        if (r.login) setUser(r.user || null)
+        // kênh theo dõi trên tài khoản Bilibili + kênh theo dõi trong app
+        const mids = getFollows().map((f) => f.id)
+        if (!r.login && !mids.length) return
+        return biliApi.feed(1, false, mids).then((f) => alive && setFeed(f.items.slice(0, 20)))
       })
       .catch(() => undefined)
     return () => {

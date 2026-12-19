@@ -27,6 +27,9 @@ export type SiteConfig = {
   heroZoom: string
   heroInterval: string
   heroCount: string
+  /** Hàng Bilibili được lấy (cách nhau dấu phẩy); rỗng = chỉ kênh đang theo dõi */
+  biliRows: string
+  biliSearch: string
 }
 export const SITE_DEFAULTS: SiteConfig = {
   name: 'Sóng',
@@ -48,6 +51,8 @@ export const SITE_DEFAULTS: SiteConfig = {
   heroZoom: '1',
   heroInterval: '8',
   heroCount: '10',
+  biliRows: 'recommend,timeline,kw:lồng tiếng,kw:phim ngắn,kw:vietsub,kw:hoạt hình,kw:hài hước,kw:âm nhạc',
+  biliSearch: '1',
 }
 
 const LS = 'songtv.site'

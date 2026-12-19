@@ -36,9 +36,12 @@ const DEFAULTS = {
   heroZoom: '1',
   heroInterval: '8',
   heroCount: '10',
+  // Nội dung Bilibili (quản trị): các hàng được lấy từ Bilibili, cách nhau dấu phẩy; rỗng = chỉ kênh đang theo dõi
+  biliRows: 'recommend,timeline,kw:lồng tiếng,kw:phim ngắn,kw:vietsub,kw:hoạt hình,kw:hài hước,kw:âm nhạc',
+  biliSearch: '1',
 }
 const KEYS = Object.keys(DEFAULTS)
-const LIMITS = { description: 300, keywords: 400, title: 120 }
+const LIMITS = { description: 300, keywords: 400, title: 120, biliRows: 600 }
 
 function read() {
   try {
@@ -48,8 +51,11 @@ function read() {
   }
 }
 
+let memo = { at: 0, data: null }
+/** Đọc cấu hình (giữ 10 giây để cầu nối không đọc file mỗi yêu cầu). */
 function get() {
-  return read()
+  if (!memo.data || Date.now() - memo.at > 10000) memo = { at: Date.now(), data: read() }
+  return memo.data
 }
 
 function save(body) {
@@ -64,6 +70,7 @@ function save(body) {
   if (!['cover', 'poster'].includes(cur.heroFit)) cur.heroFit = DEFAULTS.heroFit
   cur.heroZoom = cur.heroZoom === '0' ? '0' : '1'
   cur.heroInterval = String(Math.min(30, Math.max(3, parseInt(cur.heroInterval, 10) || 8)))
+  cur.biliSearch = cur.biliSearch === '0' ? '0' : '1'
   cur.heroCount = String(Math.min(20, Math.max(2, parseInt(cur.heroCount, 10) || 10)))
   for (const k of ['siteUrl', 'logo', 'favicon', 'ogImage']) {
     if (cur[k] && !/^(https?:\/\/|\/site\/file\/)/.test(cur[k])) throw Object.assign(new Error(`"${k}" phải là địa chỉ http(s)`), { status: 400 })
@@ -71,6 +78,7 @@ function save(body) {
   cur.siteUrl = cur.siteUrl.replace(/\/+$/, '')
   fs.mkdirSync(DATA_DIR, { recursive: true })
   fs.writeFileSync(FILE, JSON.stringify(cur, null, 2))
+  memo = { at: Date.now(), data: cur }
   return cur
 }
 

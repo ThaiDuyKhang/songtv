@@ -8,6 +8,7 @@ import { HOME_SECTIONS } from '../lib/layout'
 import { BILI_ROWS } from '../lib/biliVideo'
 import { BrandSettings } from '../components/BrandSettings'
 import { HeroSettings } from '../components/HeroSettings'
+import { BiliContentSettings } from '../components/BiliContentSettings'
 import { useSiteEditable } from '../lib/site'
 import { isIOS, isStandalone, promptInstall, useCanPrompt } from '../lib/pwa'
 
@@ -81,6 +82,8 @@ export function Settings() {
       <BrandSettings Card={Card} />
 
       <HeroSettings Card={Card} />
+
+      <BiliContentSettings Card={Card} />
 
       <Card title="Cầu nối Bilibili" icon={<Plug size={16} className="text-gold-500" />}>
         <p className="text-[12.5px] leading-relaxed text-chalk-400">

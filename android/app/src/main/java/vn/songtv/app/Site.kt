@@ -27,6 +27,8 @@ object Site {
         val heroZoom: Boolean = true,
         val heroIntervalMs: Long = 8000,
         val heroCount: Int = 10,
+        /** Quản trị cho tìm kiếm video / kênh Bilibili (Cài đặt → Nội dung Bilibili) */
+        val biliSearch: Boolean = true,
     ) {
         val brand get() = "$name$accent".ifBlank { "AnTV" }
     }
@@ -58,6 +60,7 @@ object Site {
         heroZoom = o.optString("heroZoom", "1") != "0",
         heroIntervalMs = (o.optString("heroInterval", "8").toLongOrNull() ?: 8L).coerceIn(3, 30) * 1000,
         heroCount = (o.optString("heroCount", "10").toIntOrNull() ?: 10).coerceIn(2, 20),
+        biliSearch = o.optString("biliSearch", "1") != "0",
     )
 
     /** Tải lại từ cầu nối (lúc mở app, khi đăng nhập / đăng xuất). Lỗi thì giữ bản đã lưu. */

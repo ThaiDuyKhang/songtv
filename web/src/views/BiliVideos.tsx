@@ -1,3 +1,4 @@
+import { useSite } from '../lib/site'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronRight, Compass, History, Loader2, LogIn, Plus, RefreshCw, Search, Sparkles, Users, X } from 'lucide-react'
 import {
@@ -498,6 +499,7 @@ export function BiliVideos({
 
   const userKey = user?.id || 'guest'
   const followCount = useFollows().length
+  const site = useSite()
 
   return (
     <div>
@@ -511,7 +513,7 @@ export function BiliVideos({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void submit()
             }}
-            placeholder="Tìm video trên bilibili.tv hoặc dán link…"
+            placeholder={site.biliSearch === '0' ? 'Dán link video bilibili.tv…' : 'Tìm video trên bilibili.tv hoặc dán link…'}
             className="min-w-0 flex-1 bg-transparent text-sm text-chalk-100 outline-none placeholder:text-chalk-500"
           />
           {box && (

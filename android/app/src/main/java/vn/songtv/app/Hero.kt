@@ -38,7 +38,9 @@ object Hero {
         val b = async { runCatching { Bili.row("kw:lồng tiếng") }.getOrDefault(emptyList()) }
         val seen = HashSet<String>()
         val take = { l: List<Channel>, n: Int -> l.filter { it.logo.isNotBlank() && seen.add(it.id) }.take(n) }
-        take(a.await(), 10) + take(b.await(), 10)
+        val got = take(a.await(), 10) + take(b.await(), 10)
+        // quản trị chỉ cho kênh đang theo dõi (Cài đặt → Nội dung Bilibili) → lấy video mới từ kênh theo dõi
+        got.ifEmpty { runCatching { Bili.feed() }.getOrDefault(emptyList()).filter { it.logo.isNotBlank() }.take(10) }
     }
 
     /** Theo Cài đặt → Hero trang chủ: cả hai (xen kẽ phim, kênh…), chỉ kênh, chỉ phim; tối đa heroCount slide. */

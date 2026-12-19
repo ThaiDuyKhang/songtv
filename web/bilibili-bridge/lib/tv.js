@@ -260,6 +260,7 @@ async function searchCore(q, pn, ctx) {
 }
 
 async function search(ctx) {
+  if (require('./site').get().biliSearch === '0') throw new UpstreamError('Quản trị đã tắt tìm kiếm Bilibili', 403)
   const q = String(ctx.query.q || '').trim()
   if (!q) return { items: [], channels: [], hasMore: false }
   return searchCore(q, Number(ctx.query.pn) || 1, ctx)
@@ -279,7 +280,16 @@ const ROWS = [
   { key: 'kw:âm nhạc', title: 'Âm nhạc' },
 ]
 
+/** Hàng quản trị cho phép lấy từ Bilibili (Cài đặt → Nội dung Bilibili). Tắt hết = chỉ kênh đang theo dõi. */
+function rowEnabled(key) {
+  const raw = require('./site').get().biliRows
+  const on = String(raw ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  return on.includes(key) || (key.startsWith('kw:') && on.includes('kw:*'))
+}
+
 async function rowItems(key, pn, ctx) {
+  // quản trị đã tắt hàng này → không gọi Bilibili
+  if (!rowEnabled(key)) return { items: [], hasMore: false }
   if (key === 'recommend') {
     const data = await api('/web/v2/home/recommend', { pn, ps: 24 }, ctx)
     const items = cards(data.cards || data.items || data.list)
@@ -309,7 +319,7 @@ async function rowItems(key, pn, ctx) {
 
 async function home(ctx) {
   const rows = await Promise.all(
-    ROWS.map(async (r) => {
+    ROWS.filter((r) => rowEnabled(r.key)).map(async (r) => {
       try {
         const x = await rowItems(r.key, 1, ctx)
         return { ...r, items: x.items.slice(0, 24), hasMore: x.hasMore || x.items.length > 24 }

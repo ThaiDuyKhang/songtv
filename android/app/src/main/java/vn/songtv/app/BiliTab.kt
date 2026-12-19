@@ -274,6 +274,10 @@ class BiliTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         // giữ dòng trạng thái + ô tìm, thay phần dưới bằng kết quả
         while (list.childCount > 2) list.removeViewAt(2)
         adapters.clear()
+        if (!Site.info.biliSearch) {
+            note("Quản trị đã tắt tìm kiếm Bilibili — chỉ xem kênh đang theo dõi")
+            return
+        }
         val st = note("Đang tìm “$q”…")
         job = act.lifecycleScope.launch {
             val r = runCatching { Bili.search(q) }

@@ -8,6 +8,7 @@ import { isBridgeConfigured } from '../lib/bili'
 import { biliApi, cardTarget, type BiliCard, type BiliTarget } from '../lib/biliVideo'
 import { BiliVideoPlayer } from './BiliVideoPlayer'
 import { useSite } from '../lib/site'
+import { getFollows } from '../lib/follows'
 
 type Slide = { kind: 'tv'; ch: Channel } | { kind: 'bili'; card: BiliCard }
 
@@ -126,7 +127,13 @@ export function HeroCarousel({ vn, onPlay, onOpenBili }: { vn: Channel[]; onPlay
         r[i].status === 'fulfilled'
           ? (r[i] as PromiseFulfilledResult<{ items: BiliCard[] }>).value.items.filter((c) => c.cover && !seen.has(c.id) && seen.add(c.id)).slice(0, n)
           : []
-      setBili([...take(0, 10), ...take(1, 10)])
+      const got = [...take(0, 10), ...take(1, 10)]
+      if (got.length) return setBili(got)
+      // quản trị chỉ cho kênh đang theo dõi → hero lấy video mới từ kênh theo dõi
+      biliApi
+        .feed(1, false, getFollows().map((f) => f.id))
+        .then((f) => alive && setBili(f.items.filter((c) => c.cover).slice(0, 10)))
+        .catch(() => undefined)
     })
     return () => {
       alive = false

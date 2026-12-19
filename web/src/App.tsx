@@ -231,7 +231,7 @@ export default function App() {
             className="ml-auto flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left text-sm text-chalk-400 transition hover:border-white/20 lg:max-w-[420px]"
           >
             <Search size={15} className="shrink-0" />
-            <span className="min-w-0 truncate">Tìm kênh TV, kênh hoặc video Bilibili…</span>
+            <span className="min-w-0 truncate">{site.biliSearch === '0' ? 'Tìm kênh truyền hình…' : 'Tìm kênh TV, kênh hoặc video Bilibili…'}</span>
           </button>
           <AccountMenu onNav={accountNav} />
           <button
@@ -345,14 +345,14 @@ export default function App() {
                   </span>
                 </button>
               ))}
-              <BiliSearch
+              {site.biliSearch !== '0' && <BiliSearch
                 query={query}
                 onPick={(r) => {
                   setBiliReq({ ...r, n: Date.now() } as BiliReq)
                   setView('bili')
                   setSearchOpen(false)
                 }}
-              />
+              />}
             </div>
           </div>
         </div>

@@ -117,8 +117,8 @@ export function BrandSettings({ Card }: { Card: (p: { title: string; icon: React
     setMsg(null)
     try {
       // chỉ gửi phần thương hiệu / SEO (phần hero lưu riêng ở thẻ Hero trang chủ)
-      const { heroMode: _m, heroFit: _f, heroZoom: _z, heroInterval: _i, heroCount: _c, ...brand } = form
-      void [_m, _f, _z, _i, _c]
+      const { heroMode: _m, heroFit: _f, heroZoom: _z, heroInterval: _i, heroCount: _c, biliRows: _r, biliSearch: _s, ...brand } = form
+      void [_m, _f, _z, _i, _c, _r, _s]
       await saveSite(brand)
       setDirty(false)
       setMsg({
