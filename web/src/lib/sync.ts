@@ -109,7 +109,7 @@ function applyRemote(items: Record<string, Item>) {
 }
 
 // ---------------------------------------------------------------- gọi cầu nối
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, retried = false): Promise<T> {
   const base = getBridgeBase()
   if (!base) throw new Error('Chưa có địa chỉ cầu nối (Cài đặt → Cầu nối dữ liệu)')
   const token = ls(LS_TOKEN)
@@ -122,6 +122,11 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   if (!j) throw new Error(r.status === 404 ? 'Cầu nối chưa có tính năng tài khoản — cập nhật cầu nối trên VPS' : `Lỗi HTTP ${r.status}`)
   if (j.code !== 0) {
     if (r.status === 401 && token && path !== 'login') {
+      // cầu nối vừa cập nhật / khởi động lại có thể trả 401 nhầm trong vài giây → thử lại 1 lần rồi mới đăng xuất
+      if (!retried) {
+        await new Promise((ok) => setTimeout(ok, 3000))
+        return call<T>(path, body, true)
+      }
       lsSet(LS_TOKEN, '')
       setStatus({ state: 'off', user: '', message: 'Phiên đăng nhập đã hết, đăng nhập lại' })
     }

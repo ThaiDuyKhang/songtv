@@ -49,6 +49,11 @@ function writeJson(file, data) {
 let users = readJson(USERS, {})
 let tokens = readJson(TOKENS, {})
 
+// Luôn đọc lại file trước khi sửa rồi mới ghi: lúc cập nhật có thể bản cũ và bản mới của cầu nối chạy cùng lúc vài giây,
+// mỗi bản giữ một bản sao trong bộ nhớ → không đọc lại thì bản này ghi đè làm mất phiên đăng nhập của bản kia.
+const reloadTokens = () => (tokens = readJson(TOKENS, tokens))
+const reloadUsers = () => (users = readJson(USERS, users))
+
 const norm = (u) => String(u || '').trim().toLowerCase()
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 64).toString('hex')
 
@@ -66,6 +71,7 @@ function noteFail(ip) {
 }
 
 function newToken(id) {
+  reloadTokens()
   const t = crypto.randomBytes(32).toString('hex')
   tokens[t] = { id, at: Date.now() }
   // mỗi tài khoản giữ tối đa 20 thiết bị đăng nhập
@@ -77,15 +83,19 @@ function newToken(id) {
 
 function auth(req) {
   const m = /^Bearer\s+([a-f0-9]{64})$/i.exec(req.headers.authorization || '')
-  const rec = m && tokens[m[1]]
-  if (!rec) throw new AccError('Chưa đăng nhập tài khoản SóngTV hoặc phiên đã hết', 401)
-  const user = Object.entries(users).find(([, u]) => u.id === rec.id)
+  let rec = m && tokens[m[1]]
+  // không có trong bộ nhớ → có thể bản cầu nối khác vừa ghi: đọc lại file rồi mới kết luận hết phiên
+  if (m && !rec) rec = reloadTokens()[m[1]]
+  if (!rec) throw new AccError('Chưa đăng nhập tài khoản hoặc phiên đã hết', 401)
+  let user = Object.entries(users).find(([, u]) => u.id === rec.id)
+  if (!user) user = Object.entries(reloadUsers()).find(([, u]) => u.id === rec.id)
   if (!user) throw new AccError('Tài khoản không còn tồn tại', 401)
   return { token: m[1], id: rec.id, username: user[0] }
 }
 
 function register(body, ip) {
   checkRate(ip)
+  reloadUsers()
   const username = norm(body.username)
   const password = String(body.password || '')
   if (!/^[a-z0-9_.]{3,32}$/.test(username)) throw new AccError('Tên đăng nhập 3–32 ký tự: chữ không dấu, số, dấu _ hoặc .')
@@ -101,7 +111,7 @@ function register(body, ip) {
 function login(body, ip) {
   checkRate(ip)
   const username = norm(body.username)
-  const u = users[username]
+  const u = users[username] || reloadUsers()[username]
   const ok = u && crypto.timingSafeEqual(Buffer.from(hashPw(body.password || '', u.salt), 'hex'), Buffer.from(u.hash, 'hex'))
   if (!ok) {
     noteFail(ip)
@@ -112,6 +122,7 @@ function login(body, ip) {
 
 function logout(req) {
   const a = auth(req)
+  reloadTokens()
   delete tokens[a.token]
   writeJson(TOKENS, tokens)
   return { ok: true }

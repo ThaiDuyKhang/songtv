@@ -138,7 +138,25 @@ object Sync {
     }
 
     // ------------------------------------------------------------ gọi cầu nối
-    private suspend fun call(path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    /** Lỗi 401 (cầu nối báo hết phiên) — thử lại 1 lần rồi mới đăng xuất. */
+    private class Unauthorized(msg: String) : Exception(msg)
+
+    private suspend fun call(path: String, body: JSONObject? = null): JSONObject =
+        try {
+            callOnce(path, body)
+        } catch (e: Unauthorized) {
+            // cầu nối vừa cập nhật / khởi động lại có thể trả 401 nhầm trong vài giây → chờ rồi thử lại trước khi đăng xuất
+            kotlinx.coroutines.delay(3000)
+            try {
+                callOnce(path, body)
+            } catch (e2: Unauthorized) {
+                Store.accToken = ""
+                Store.accUser = ""
+                throw Exception(e2.message)
+            }
+        }
+
+    private suspend fun callOnce(path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
         val base = Store.biliBridge.trimEnd('/')
         if (base.isBlank()) throw Exception("Chưa có địa chỉ cầu nối (Cài đặt → Cầu nối Bilibili)")
         val conn = URL("$base/acc/$path").openConnection() as HttpURLConnection
@@ -158,10 +176,7 @@ object Sync {
             val j = runCatching { JSONObject(text) }.getOrNull()
                 ?: throw Exception(if (code == 404) "Cầu nối chưa có tính năng tài khoản — cập nhật cầu nối trên VPS" else "Lỗi HTTP $code")
             if (j.optInt("code", -1) != 0) {
-                if (code == 401 && path != "login" && path != "register") {
-                    Store.accToken = ""
-                    Store.accUser = ""
-                }
+                if (code == 401 && path != "login" && path != "register" && Store.accToken.isNotBlank()) throw Unauthorized(j.optString("message", "Phiên đăng nhập đã hết"))
                 throw Exception(j.optString("message", "Lỗi"))
             }
             j.optJSONObject("data") ?: JSONObject()

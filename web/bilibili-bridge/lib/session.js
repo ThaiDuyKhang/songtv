@@ -23,12 +23,36 @@ try {
   store = {}
 }
 
+// Các thay đổi chưa ghi (để gộp với file trên ổ đĩa, không ghi đè phiên do bản cầu nối khác vừa lưu)
+const changed = new Map() // `${sid}|${site}` -> giá trị mới, hoặc null = đã xoá
+const readFile = () => {
+  try {
+    return JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}
+  } catch {
+    return null
+  }
+}
+
 let timer = null
 function save() {
   if (timer) return
   timer = setTimeout(() => {
     timer = null
     try {
+      // gộp: lấy file hiện có rồi áp các thay đổi của bản này lên
+      const disk = readFile()
+      if (disk) {
+        for (const [k, v] of changed) {
+          const [sid, site] = k.split('|')
+          if (v) (disk[sid] = disk[sid] || {})[site] = v
+          else if (disk[sid]) {
+            delete disk[sid][site]
+            if (!Object.keys(disk[sid]).length) delete disk[sid]
+          }
+        }
+        store = disk
+      }
+      changed.clear()
       fs.mkdirSync(DATA_DIR, { recursive: true })
       const tmp = `${FILE}.tmp`
       fs.writeFileSync(tmp, JSON.stringify(store), { mode: 0o600 })
@@ -46,7 +70,15 @@ function validSid(sid) {
 /** Phiên của 1 trang (site = 'tv' | 'cn'): { cookie, user } hoặc null. */
 function get(sid, site) {
   if (!validSid(sid)) return null
-  const s = store[sid]
+  let s = store[sid]
+  // không có trong bộ nhớ → đọc lại file (bản cầu nối khác có thể vừa lưu phiên này)
+  if (!s || !s[site]) {
+    const disk = readFile()
+    if (disk && disk[sid] && disk[sid][site]) {
+      store[sid] = { ...(store[sid] || {}), ...disk[sid] }
+      s = store[sid]
+    }
+  }
   if (!s || !s[site]) return null
   if (Date.now() - (s[site].at || 0) > MAX_AGE_MS) return null
   return s[site]
@@ -56,6 +88,7 @@ function set(sid, site, value) {
   if (!validSid(sid)) return
   store[sid] = store[sid] || {}
   store[sid][site] = { ...value, at: Date.now() }
+  changed.set(`${sid}|${site}`, store[sid][site])
   save()
 }
 
@@ -63,6 +96,7 @@ function clear(sid, site) {
   if (!validSid(sid) || !store[sid]) return
   delete store[sid][site]
   if (!Object.keys(store[sid]).length) delete store[sid]
+  changed.set(`${sid}|${site}`, null)
   save()
 }
 
