@@ -392,7 +392,7 @@ export function Player({
         : ''
 
   return (
-    <div ref={boxRef} className="fixed inset-0 z-50 flex flex-col bg-ink-950 lg:flex-row">
+    <div ref={boxRef} className="fixed inset-0 z-50 flex flex-col bg-ink-950 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] lg:flex-row">
       <div className="relative flex min-h-0 flex-1 flex-col bg-black">
         <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-black/85 to-transparent p-3 sm:p-4">
           <button

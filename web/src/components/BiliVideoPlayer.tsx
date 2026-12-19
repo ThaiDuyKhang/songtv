@@ -296,7 +296,7 @@ export function BiliVideoPlayer({
   const liked = !!detail && favs.some((f) => f.id === detail.id && f.kind === detail.kind && (detail.kind !== 'ogv' || f.ep === partId))
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950">
+    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-ink-950/90 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur sm:px-4">
         <button
           onClick={onClose}

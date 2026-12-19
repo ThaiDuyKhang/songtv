@@ -303,7 +303,7 @@ export default function App() {
       {searchOpen && (
         <div className="fixed inset-0 z-50 bg-ink-950/80 backdrop-blur-sm" onClick={() => setSearchOpen(false)}>
           <div
-            className="mx-auto mt-[8vh] w-[min(100%-2rem,640px)] overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-card"
+            className="mx-auto mt-[calc(8vh+env(safe-area-inset-top))] w-[min(100%-2rem,640px)] overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-card"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3">
