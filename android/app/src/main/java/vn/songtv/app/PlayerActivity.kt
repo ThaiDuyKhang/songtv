@@ -1033,6 +1033,11 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // một số máy: tắt PiP báo "thoát PiP" khi app đã bị ẩn → cũng là người dùng tắt cửa sổ nhỏ
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            closeFromPip()
+            return
+        }
         applyLayout()
     }
 
@@ -1166,10 +1171,22 @@ class PlayerActivity : AppCompatActivity() {
         super.onStop()
         saveProgress(force = true)
         val pip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
-        if (!pip) {
-            player?.playWhenReady = false
-            webView?.onPause()
+        if (pip) {
+            // bị ẩn trong lúc đang PiP = người dùng bấm X tắt cửa sổ nhỏ → dừng hẳn, không chạy ngầm có tiếng
+            closeFromPip()
+            return
         }
+        player?.playWhenReady = false
+        webView?.onPause()
+    }
+
+    /** Tắt cửa sổ PiP: dừng video (đã lưu chỗ đang xem), đóng trình phát để mở lại app không còn trình phát ẩn. */
+    private fun closeFromPip() {
+        player?.playWhenReady = false
+        player?.stop()
+        webView?.onPause()
+        webView?.loadUrl("about:blank")
+        finishAndRemoveTask()
     }
 
     /** Video có độ dài (không phải kênh live). */
