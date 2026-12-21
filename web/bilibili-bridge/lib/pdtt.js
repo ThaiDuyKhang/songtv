@@ -24,6 +24,8 @@ const UA = 'com.ss.android.ttmd.video/480303 (Linux; U; Android 13; en_US; Pixel
 const HOUR = 3600e3
 const EP_TTL = 5 * HOUR // link mp4 TikTok sống vài giờ → làm mới trước khi hết hạn
 const REFRESH = 2 * HOUR // cào lại danh mục mỗi 2 giờ
+/** Tăng số này mỗi khi đổi cách cào → deploy xong cầu nối tự cào lại ngay, không phải chạy tay */
+const CRAWL_VER = 4
 const LOCK_TTL = 25 * 60e3 // khoá cũ hơn chỗ này coi như tiến trình chết
 
 const KEYWORDS = [
@@ -296,6 +298,7 @@ async function crawl(log = () => {}) {
     }
     prune()
     db.at = Date.now()
+    db.ver = CRAWL_VER
     save()
     state.okAt = db.at
     state.phase = ''
@@ -323,7 +326,7 @@ function start() {
   if (timer || process.env.PDTT_OFF === '1') return
   const tick = () => {
     load(true) // đọc lại (tiến trình kia có thể vừa cào)
-    if (Date.now() - (db.at || 0) > REFRESH - 60e3) crawl((m) => console.log('[pdtt]', m)).catch((e) => console.error('[pdtt]', e.message))
+    if (db.ver !== CRAWL_VER || Date.now() - (db.at || 0) > REFRESH - 60e3) crawl((m) => console.log('[pdtt]', m)).catch((e) => console.error('[pdtt]', e.message))
   }
   setTimeout(tick, Number(process.env.PDTT_DELAY || 3000)).unref()
   timer = setInterval(tick, 15 * 60e3)
