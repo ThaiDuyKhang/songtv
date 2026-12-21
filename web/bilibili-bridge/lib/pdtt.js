@@ -1,10 +1,15 @@
 'use strict'
 /**
  * Danh mục PineDrama lấy thẳng từ API công khai của app (com.ss.android.ttmd.video 48.3.3):
- *   - /aweme/v1/search/drama/         → danh mục phim (JSON, không cần đăng nhập)
- *   - /tiktok/md/mini_drama/feed/v1/  → tập miễn phí có link mp4 (protobuf, không cần đăng nhập)
- * Chạy nền mỗi 4 giờ, lưu DATA_DIR/pd-catalog.json. Không dùng token tài khoản / không lấy tập trả phí.
- * Chỉ phát các tập có link miễn phí (phát thẳng từ CDN TikTok).
+ *   - /aweme/v1/search/drama/                        → danh mục phim (JSON, không cần đăng nhập)
+ *   - /tiktok/v1/paid_content/mini_drama/guest_landing → vài bộ giới thiệu (JSON)
+ *   - /tiktok/md/mini_drama/feed/v1/                   → tập miễn phí có link mp4 (protobuf)
+ *
+ * Chạy nền mỗi 2 giờ, lưu DATA_DIR/pd-catalog.json. Chỉ phát các tập có link miễn phí,
+ * không dùng token tài khoản, không lấy tập trả phí.
+ *
+ * Trạng thái cào ghi riêng ra DATA_DIR/pd-state.json để /pd/status đọc được kể cả khi
+ * tiến trình vừa khởi động lại (trước đây chỉ nằm trong RAM nên luôn trả về 0).
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -12,12 +17,14 @@ const proto = require('./pdproto')
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data')
 const FILE = () => path.join(DATA_DIR, 'pd-catalog.json')
+const STATE = () => path.join(DATA_DIR, 'pd-state.json')
 const LOCK = () => path.join(DATA_DIR, 'pd-catalog.lock')
 const HOST = process.env.PDTT_HOST || 'https://api-normal.tiktokv.com'
 const UA = 'com.ss.android.ttmd.video/480303 (Linux; U; Android 13; en_US; Pixel 6; Build/TQ3A.230805.001)'
 const HOUR = 3600e3
-const EP_TTL = 3 * HOUR // link mp4 TikTok sống vài giờ
-const REFRESH = 4 * HOUR
+const EP_TTL = 5 * HOUR // link mp4 TikTok sống vài giờ → làm mới trước khi hết hạn
+const REFRESH = 2 * HOUR // cào lại danh mục mỗi 2 giờ
+const LOCK_TTL = 25 * 60e3 // khoá cũ hơn chỗ này coi như tiến trình chết
 
 const KEYWORDS = [
   // tiếng Việt
@@ -44,10 +51,11 @@ async function request(p, params, { region = 'US', language = 'en', binary = fal
     aid: '1233', app_name: 'trill', device_platform: 'android', version_code: '480303', version_name: '48.3.3', channel: 'googleplay',
     device_type: 'Pixel 6', os_version: '13', language, region, device_id: d, iid: d, ...params,
   })
+  const headers = { 'User-Agent': UA, Accept: binary ? '*/*' : 'application/json' }
   const ac = new AbortController()
   const t = setTimeout(() => ac.abort(), 25000)
   try {
-    const r = await fetch(`${HOST}${p}?${qs}`, { headers: { 'User-Agent': UA, Accept: binary ? '*/*' : 'application/json' }, signal: ac.signal })
+    const r = await fetch(`${HOST}${p}?${qs}`, { headers, signal: ac.signal })
     if (!r.ok) throw new Error('HTTP ' + r.status)
     const buf = Buffer.from(await r.arrayBuffer())
     if (!buf.length) throw new Error('rỗng')
@@ -62,14 +70,45 @@ const pickCover = (c) => {
   return l.find((u) => u.includes('.jpeg')) || l[0] || ''
 }
 
-// ------------------------------------------------------------------ dữ liệu
-let db = null // { at, series: {cid: {...}}, eps: {cid: {ep: {mp4, vtt, dur, at}}} }
+// ------------------------------------------------------------------ trạng thái cào
+/** Ghi ra đĩa để /pd/status luôn đọc được kể cả khi tiến trình vừa restart. */
+let state = { attemptAt: 0, okAt: 0, error: '', phase: '', done: 0, total: 0 }
 
-function load() {
-  if (db) return db
+function loadState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(STATE(), 'utf8'))
+    state = { ...state, ...s }
+  } catch {}
+  return state
+}
+
+function saveState() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    const tmp = STATE() + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify({ ...state, pid: process.pid, at: Date.now() }))
+    fs.renameSync(tmp, STATE())
+  } catch {}
+}
+
+// ------------------------------------------------------------------ dữ liệu
+let db = null // { at, series: {cid: {...}}, eps: {cid: {ep: {mp4, vtt, dur, at, paid}}} }
+let dbMtime = 0
+
+function load(force = false) {
+  if (db && !force) {
+    // tiến trình khác vừa cào xong → đọc lại để không phục vụ dữ liệu cũ
+    try {
+      const m = fs.statSync(FILE()).mtimeMs
+      if (m > dbMtime + 500) return load(true)
+    } catch {}
+    return db
+  }
   try {
     db = JSON.parse(fs.readFileSync(FILE(), 'utf8'))
-  } catch {
+    dbMtime = fs.statSync(FILE()).mtimeMs
+  } catch (e) {
+    if (e.code !== 'ENOENT') state.error = state.error || `đọc danh mục: ${e.message}`
     db = { at: 0, series: {}, eps: {} }
   }
   db.series ||= {}
@@ -78,14 +117,13 @@ function load() {
 }
 
 function save() {
+  const tmp = FILE() + '.tmp'
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  fs.writeFileSync(tmp, JSON.stringify(db))
+  fs.renameSync(tmp, FILE())
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true })
-    const tmp = FILE() + '.tmp'
-    fs.writeFileSync(tmp, JSON.stringify(db))
-    fs.renameSync(tmp, FILE())
-  } catch (e) {
-    console.error('[pdtt] lưu lỗi', e.message)
-  }
+    dbMtime = fs.statSync(FILE()).mtimeMs
+  } catch {}
 }
 
 function addSeries(x, lang) {
@@ -111,18 +149,33 @@ function addSeries(x, lang) {
   return !cur
 }
 
+/** Tiêu đề tập phim trong feed hay bị cắt cụt ("01", "15.mp4") → dọn lại cho ra tên bộ. */
+function cleanTitle(desc) {
+  const t = String(desc || '')
+    .replace(/\.(mp4|m3u8|mov)\s*$/i, '')
+    .replace(/\s*[-–—]?\s*(EP|Tập|Episode|Phần)\.?\s*\d+\s*$/i, '')
+    .replace(/^\s*(EP|Tập|Episode)\.?\s*\d+\s*[-–—:]?\s*/i, '')
+    .replace(/[-\s#]*\d+\s*$/, '')
+    .trim()
+  return /[a-zA-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư]{4,}/.test(t) ? t : ''
+}
+
 function addEpisode(it) {
   if (!it.collection_id || !it.mp4 || !it.episode) return false
   const cid = String(it.collection_id)
   db.eps[cid] ||= {}
   const isNew = !db.eps[cid][it.episode]
-  db.eps[cid][it.episode] = { mp4: it.mp4, vtt: it.subtitles || '', dur: it.duration_ms || 0, at: Date.now() }
+  db.eps[cid][it.episode] = { mp4: it.mp4, vtt: it.subtitles || '', dur: it.duration_ms || 0, at: Date.now(), paid: false }
+  const title = cleanTitle(it.desc)
   if (!db.series[cid]) {
     db.series[cid] = {
-      id: cid, title: (it.desc || '').replace(/[-\s#]*\d+\s*$/, '').trim() || 'Phim ngắn', cover: it.cover || '', episodes: it.total_episodes || 0,
+      id: cid, title: title || `Phim ngắn ${cid.slice(-6)}`, cover: it.cover || '', episodes: it.total_episodes || 0,
       views: 0, categories: '', tags: [], desc: '', lang: 'en', seen: Date.now(),
     }
-  } else if (it.total_episodes && !db.series[cid].episodes) db.series[cid].episodes = it.total_episodes
+  } else {
+    if (it.total_episodes && !db.series[cid].episodes) db.series[cid].episodes = it.total_episodes
+    if (title && /^Phim ngắn \d+$/.test(db.series[cid].title)) db.series[cid].title = title
+  }
   return isNew
 }
 
@@ -138,22 +191,47 @@ function prune() {
 
 // ------------------------------------------------------------------ cào
 let running = false
-async function crawl(log = () => {}) {
-  if (running) return
-  // hai tiến trình cầu nối chạy cùng lúc (lúc deploy) → chỉ một bên cào
+
+function pidAlive(pid) {
+  if (!pid || pid === process.pid) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Khoá cũ (tiến trình cào trước bị kill / pm2 restart) không được chặn mãi. */
+function lockBusy() {
   try {
     const st = fs.statSync(LOCK())
-    if (Date.now() - st.mtimeMs < 20 * 60e3) return
-  } catch {}
+    if (Date.now() - st.mtimeMs > LOCK_TTL) return false
+    return pidAlive(Number(fs.readFileSync(LOCK(), 'utf8').trim()))
+  } catch {
+    return false
+  }
+}
+
+async function crawl(log = () => {}) {
+  if (running) return { skipped: 'đang cào' }
+  // hai tiến trình cầu nối chạy cùng lúc (lúc deploy) → chỉ một bên cào
+  if (lockBusy()) {
+    log('bỏ qua: tiến trình khác đang cào')
+    return { skipped: 'khoá' }
+  }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true })
     fs.writeFileSync(LOCK(), String(process.pid))
   } catch {}
   running = true
-  load()
+  state = { ...loadState(), attemptAt: Date.now(), error: '', phase: 'search', done: 0, total: 0 }
+  saveState()
   let added = 0
   let eps = 0
   try {
+    load(true)
+    state.total = KEYWORDS.length * REGIONS.length
     for (const loc of REGIONS) {
       for (const kw of KEYWORDS) {
         for (let page = 0; page < 2; page++) {
@@ -164,9 +242,12 @@ async function crawl(log = () => {}) {
             if (!list.length || !d.has_more) break
           } catch (e) {
             log(`search ${loc.region} "${kw}": ${e.message}`)
+            state.error = `search: ${e.message}`
           }
           await sleep(250)
         }
+        state.done++
+        if (state.done % 10 === 0) saveState()
       }
       try {
         const d = parseJsonBig((await request('/tiktok/v1/paid_content/mini_drama/guest_landing', { count: 20, cursor: 0 }, loc)).toString('utf8'))
@@ -174,6 +255,8 @@ async function crawl(log = () => {}) {
       } catch {}
     }
     // feed đổi nội dung theo lần gọi → quét nhiều lượt, nhiều vùng
+    state.phase = 'feed'
+    saveState()
     for (let pass = 0; pass < 4; pass++) {
       for (const region of ['VN', 'US', 'GB', 'BR', 'JP']) {
         try {
@@ -188,12 +271,24 @@ async function crawl(log = () => {}) {
     prune()
     db.at = Date.now()
     save()
+    state.okAt = db.at
+    state.phase = ''
+    state.error = ''
     log(`xong: +${added} phim, +${eps} tập · tổng ${Object.keys(db.series).length} phim`)
+    return { added, eps, series: Object.keys(db.series).length }
+  } catch (e) {
+    state.error = e.message
+    log('LỖI: ' + e.message)
+    return { error: e.message }
   } finally {
     running = false
+    state.phase = ''
+    state.done = 0
+    state.total = 0
     try {
       fs.unlinkSync(LOCK())
     } catch {}
+    saveState()
   }
 }
 
@@ -201,30 +296,39 @@ let timer = null
 function start() {
   if (timer || process.env.PDTT_OFF === '1') return
   const tick = () => {
-    db = null // đọc lại (tiến trình kia có thể vừa cào)
-    load()
+    load(true) // đọc lại (tiến trình kia có thể vừa cào)
     if (Date.now() - (db.at || 0) > REFRESH - 60e3) crawl((m) => console.log('[pdtt]', m)).catch((e) => console.error('[pdtt]', e.message))
   }
-  setTimeout(tick, Number(process.env.PDTT_DELAY || 20000)).unref()
-  timer = setInterval(tick, 30 * 60e3)
+  setTimeout(tick, Number(process.env.PDTT_DELAY || 3000)).unref()
+  timer = setInterval(tick, 15 * 60e3)
   timer.unref()
+}
+
+/** Gọi tay từ /pd/crawl hoặc bin/pd-crawl.js */
+function trigger(log) {
+  return crawl(log)
 }
 
 // ------------------------------------------------------------------ truy vấn
 const bigCmp = (a, b) => (BigInt(b) > BigInt(a) ? 1 : BigInt(b) < BigInt(a) ? -1 : 0)
 
-function view(s) {
+function liveEpisodes(cid) {
   const now = Date.now()
-  const freeEps = Object.entries(db.eps[s.id] || {}).filter(([, e]) => now - e.at < EP_TTL).map(([n]) => Number(n)).sort((a, b) => a - b)
-  const free = freeEps.length
-  return { id: s.id, title: s.title, cover: s.cover, episodes: s.episodes, views: s.views, categories: s.categories, tags: s.tags || [], desc: s.desc, hot: false, isNew: false, channel: '', free, freeEps }
+  return Object.entries(db.eps[cid] || {}).filter(([, e]) => now - e.at < EP_TTL)
+}
+
+function view(s) {
+  const eps = liveEpisodes(s.id)
+  const freeEps = eps.filter(([, e]) => !e.paid).map(([n]) => Number(n)).sort((a, b) => a - b)
+  const allEps = eps.map(([n]) => Number(n)).sort((a, b) => a - b)
+  return { id: s.id, title: s.title, cover: s.cover, episodes: s.episodes, views: s.views, categories: s.categories, tags: s.tags || [], desc: s.desc, hot: false, isNew: false, channel: '', free: freeEps.length, freeEps, eps: allEps }
 }
 
 /** tab: new (id lớn = mới, vì id TikTok chứa thời gian) | free (có tập xem miễn phí) | top (nhiều lượt xem) */
 function list(tab, page = 1, size = 30) {
   load()
   let arr = Object.values(db.series)
-  if (tab === 'free') arr = arr.filter((s) => db.eps[s.id])
+  if (tab === 'free') arr = arr.filter((s) => liveEpisodes(s.id).some(([, e]) => !e.paid))
   if (tab === 'top') arr.sort((a, b) => (b.views || 0) - (a.views || 0))
   else arr.sort((a, b) => bigCmp(a.id, b.id))
   if (tab === 'new') {
@@ -263,7 +367,7 @@ function get(id) {
   return s ? view(s) : null
 }
 
-/** link mp4 miễn phí còn hạn của một tập, hoặc '' */
+/** link mp4 còn hạn của một tập, hoặc '' */
 function freeEpisode(id, ep) {
   load()
   const e = db.eps[id]?.[ep]
@@ -272,7 +376,24 @@ function freeEpisode(id, ep) {
 
 function status() {
   load()
-  return { at: db.at, series: Object.keys(db.series).length, withFree: Object.keys(db.eps).length, running }
+  const st = loadState()
+  return {
+    at: db.at,
+    series: Object.keys(db.series).length,
+    withFree: Object.keys(db.eps).length,
+    running,
+    // chẩn đoán: vì sao danh mục còn trống
+    phase: running ? st.phase : '',
+    attemptAt: st.attemptAt || 0,
+    okAt: st.okAt || 0,
+    error: st.error || '',
+    progress: running && st.total ? `${st.done}/${st.total}` : '',
+    dataDir: DATA_DIR,
+  }
 }
 
-module.exports = { start, crawl, list, search, get, freeEpisode, status, _reset: () => (db = null), parseJsonBig }
+module.exports = {
+  start, crawl, trigger,
+  list, search, get, freeEpisode, status,
+  _reset: () => (db = null), parseJsonBig,
+}

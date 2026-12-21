@@ -210,6 +210,15 @@ function parseItem(buf) {
   item.play_url = urls.play;
   item.cover = urls.cover;
 
+  // field 63 = collection_id (id bộ phim). App 48.3.3 không còn gửi collection_id trong
+  // meta JSON, và field này là STRING (wire type 2) chứ không phải varint — đọc sai kiểu
+  // là mọi tập bị loại sạch, /pd/status trả withFree = 0.
+  const cidField = fields.find((f) => f.fn === 63 && (f.wt === 2 || f.wt === 0))
+  if (cidField) {
+    const cid = cidField.wt === 2 ? str(cidField.data) : String(cidField.v)
+    if (/^\d{15,}$/.test(cid.trim())) item.collection_id = cid.trim()
+  }
+
   for (const j of jsonBlobs(buf)) {
     if (j.episode_num_in_list !== undefined) item.episode = Number(j.episode_num_in_list);
     if (j.video_total_nums !== undefined) item.total_episodes = Number(j.video_total_nums);

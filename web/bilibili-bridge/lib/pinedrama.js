@@ -62,6 +62,11 @@ async function handle(req, res, pathName, query, { sendJSON, setCors }) {
     else if (p === 'detail') sendJSON(res, 200, { code: 0, data: detail(query) })
     else if (p === 'play') play(req, res, query, setCors)
     else if (p === 'status') sendJSON(res, 200, { code: 0, data: { catalog: pdtt.status() } })
+    else if (p === 'crawl') {
+      // cào tay: chạy nền rồi trả trạng thái ngay, không để request treo 3 phút
+      pdtt.trigger((m) => console.log('[pd]', m)).catch((e) => console.error('[pd]', e.message))
+      sendJSON(res, 200, { code: 0, data: { started: true, catalog: pdtt.status() } })
+    }
     else sendJSON(res, 404, { code: -404, message: 'Không có' })
   } catch (e) {
     if (res.headersSent) res.destroy()
