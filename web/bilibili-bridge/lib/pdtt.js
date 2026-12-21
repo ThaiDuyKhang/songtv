@@ -35,10 +35,11 @@ const KEYWORDS = [
   'pregnant', 'mafia', 'royal', 'doctor', 'hidden identity', 'twins', 'tycoon', 'ex wife', 'rebirth', 'cinderella', 'boss',
   'heiress', 'dragon', 'return', 'military', 'system',
 ]
-const REGIONS = [
-  { region: 'VN', language: 'vi' },
-  { region: 'US', language: 'en' },
-]
+// chỉ lấy phim tiếng Việt
+const REGIONS = [{ region: 'VN', language: 'vi' }]
+const VI_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
+/** tên phim có dấu tiếng Việt */
+const isVi = (t) => VI_RE.test(String(t || ''))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const parseJsonBig = (t) => JSON.parse(t.replace(/([:,]\s*)(\d{16,})(?=\s*[,}\]])/g, '$1"$2"'))
@@ -142,7 +143,7 @@ function addSeries(x, lang) {
     lang,
     seen: Date.now(),
   }
-  if (!s.title) return false
+  if (!s.title || !isVi(s.title)) return false
   // ưu tiên bản tiếng Việt nếu đã có
   if (cur && cur.lang === 'vi' && lang !== 'vi') db.series[cid] = { ...s, title: cur.title, desc: cur.desc || s.desc, tags: cur.tags.length ? cur.tags : s.tags, lang: 'vi', cover: s.cover || cur.cover }
   else db.series[cid] = { ...cur, ...s, cover: s.cover || cur?.cover || '' }
@@ -163,6 +164,8 @@ function cleanTitle(desc) {
 function addEpisode(it) {
   if (!it.collection_id || !it.mp4 || !it.episode) return false
   const cid = String(it.collection_id)
+  // chỉ nhận tập của phim tiếng Việt (đã có trong danh mục, hoặc tên tập có dấu tiếng Việt)
+  if (!db.series[cid] && !isVi(cleanTitle(it.desc))) return false
   db.eps[cid] ||= {}
   const isNew = !db.eps[cid][it.episode]
   db.eps[cid][it.episode] = { mp4: it.mp4, vtt: it.subtitles || '', dur: it.duration_ms || 0, at: Date.now(), paid: false }
@@ -180,6 +183,13 @@ function addEpisode(it) {
 }
 
 function prune() {
+  // bỏ phim không phải tiếng Việt (kể cả dữ liệu cũ đã lưu)
+  for (const cid of Object.keys(db.series)) {
+    if (!isVi(db.series[cid].title)) {
+      delete db.series[cid]
+      delete db.eps[cid]
+    }
+  }
   const now = Date.now()
   for (const cid of Object.keys(db.eps)) {
     for (const ep of Object.keys(db.eps[cid])) if (now - db.eps[cid][ep].at > EP_TTL) delete db.eps[cid][ep]
@@ -259,8 +269,8 @@ async function crawl(log = () => {}) {
     // số liệu bước feed để chẩn đoán khi withFree = 0
     state.feed = { calls: 0, ok: 0, fail: 0, bytes: 0, items: 0, cid: 0, mp4: 0, ep: 0, error: '' }
     saveState()
-    for (let pass = 0; pass < 4; pass++) {
-      for (const region of ['VN', 'US', 'GB', 'BR', 'JP']) {
+    for (let pass = 0; pass < 12; pass++) {
+      for (const region of ['VN']) {
         try {
           const buf = await request('/tiktok/md/mini_drama/feed/v1/', { count: 12, cursor: 0 }, { region, language: region === 'VN' ? 'vi' : 'en', binary: true })
           const items = proto.parseFeed(buf)
@@ -343,7 +353,7 @@ function view(s) {
 /** tab: new (id lớn = mới, vì id TikTok chứa thời gian) | free (có tập xem miễn phí) | top (nhiều lượt xem) */
 function list(tab, page = 1, size = 30) {
   load()
-  let arr = Object.values(db.series)
+  let arr = Object.values(db.series).filter((s) => isVi(s.title))
   if (tab === 'free') arr = arr.filter((s) => liveEpisodes(s.id).some(([, e]) => !e.paid))
   if (tab === 'top') arr.sort((a, b) => (b.views || 0) - (a.views || 0))
   else arr.sort((a, b) => bigCmp(a.id, b.id))
@@ -364,6 +374,7 @@ function search(q, limit = 60) {
   const words = fold(q).split(/\s+/).filter(Boolean)
   if (!words.length) return []
   return Object.values(db.series)
+    .filter((s) => isVi(s.title))
     .map((s) => {
       const hay = fold(`${s.title} ${s.tags?.join(' ')} ${s.categories}`)
       const desc = fold(s.desc)

@@ -18,6 +18,9 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
   const video = useRef<HTMLVideoElement>(null)
   const startAt = useRef(saved && saved.ep === (saved?.ep || 1) ? saved.p : 0)
   const total = info.episodes || seed.episodes || 0
+  // tập đang xem được (link miễn phí); chưa có thông tin thì coi như tất cả
+  const avail = info.freeEps
+  const noFree = !!avail && avail.length === 0
 
   // khoá cuộn trang phía sau
   useEffect(() => {
@@ -43,7 +46,7 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
   // nạp tập
   useEffect(() => {
     const v = video.current
-    if (!v) return
+    if (!v || noFree) return
     setErr('')
     setLoading(true)
     const url = pdApi.playUrl(seed.id, ep)
@@ -85,7 +88,7 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
       v.removeAttribute('src')
       v.load()
     }
-  }, [seed.id, ep, round])
+  }, [seed.id, ep, round, noFree])
 
   // lưu tập + vị trí mỗi 5 giây và khi dừng
   useEffect(() => {
@@ -102,8 +105,6 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
     }
   }, [seed.id, ep, info.title, info.cover, total, seed.title, seed.cover])
 
-  // tập đang xem được (link miễn phí); chưa có thông tin thì coi như tất cả
-  const avail = info.freeEps
   const nextEp = avail ? avail.find((n) => n > ep) : total && ep < total ? ep + 1 : undefined
   const next = () => nextEp && setEp(nextEp)
   useEffect(() => {
@@ -136,7 +137,13 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
       <div className="mx-auto grid w-full max-w-[1100px] gap-5 px-3 py-4 sm:px-4 lg:grid-cols-[minmax(0,420px)_1fr]">
         <div className="relative mx-auto aspect-[9/16] max-h-[78dvh] w-full max-w-[440px] overflow-hidden rounded-2xl bg-black">
           <video ref={video} controls playsInline className="h-full w-full bg-black object-contain" poster={info.cover || seed.cover} onEnded={next} />
-          {loading && !err && (
+          {noFree && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/75 p-6 text-center text-sm text-chalk-200">
+              <p className="font-semibold text-chalk-100">Phim này hiện chưa có tập xem miễn phí</p>
+              <p className="text-[12.5px] text-chalk-300">Danh mục tự làm mới mỗi 2 giờ. Xem các phim có nhãn MIỄN PHÍ trong tab “Xem miễn phí”.</p>
+            </div>
+          )}
+          {loading && !err && !noFree && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <Loader2 size={34} className="animate-spin text-gold-500" />
             </div>
