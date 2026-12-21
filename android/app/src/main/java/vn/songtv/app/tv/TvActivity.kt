@@ -70,7 +70,7 @@ class TvData {
         for (sec in Layout.arrange("tvhome", Layout.TV_HOME) { it.id }) when (sec.id) {
             "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
             "bili" -> bili.forEach { (t, l) -> add(t, l) }
-            "pinedrama" -> if (Pine.enabled) add("Phim ngắn · PineDrama", pine)
+            "pinedrama" -> if (Pine.enabled) add("Phim ngắn mới · PineDrama", pine)
             "recent" -> add("Xem tiếp", Store.recent)
             "fav" -> add("Yêu thích", Store.favorites)
             "featured" -> add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
@@ -146,7 +146,7 @@ class TvActivity : ComponentActivity() {
         if (!Pine.enabled) return
         lifecycleScope.launch {
             val cont = Pine.continueList()
-            val hot = runCatching { Pine.list("trending") }.getOrDefault(emptyList()).map { Pine.card(it) }
+            val hot = Pine.home().map { Pine.card(it) }
             data.pine = (cont + hot.filter { h -> cont.none { it.id == h.id } }).take(40)
             data.bump()
         }

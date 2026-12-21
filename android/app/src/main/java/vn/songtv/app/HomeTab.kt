@@ -152,12 +152,12 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
             return
         }
         act.lifecycleScope.launch {
-            if (fetch || pineHot.isEmpty()) pineHot = runCatching { Pine.list("trending") }.getOrDefault(emptyList()).map { Pine.card(it) }
+            if (fetch || pineHot.isEmpty()) pineHot = Pine.home().map { Pine.card(it) }
             val cont = Pine.continueList()
             val items = cont + pineHot.filter { h -> cont.none { it.id == h.id } }
             box.removeAllViews()
             if (items.isEmpty()) return@launch
-            val head = header("Phim ngắn · PineDrama", null, null)
+            val head = header("Phim ngắn mới · PineDrama", null, null)
             container.removeView(head)
             box.addView(head)
             val rv = RecyclerView(act)

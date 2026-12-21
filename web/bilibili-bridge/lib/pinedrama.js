@@ -16,6 +16,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { Readable } = require('node:stream')
 
+const pdtt = require('./pdtt')
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data')
 const UPSTREAM = (process.env.PINEDRAMA_API || 'https://api.sansekai.my.id/api').replace(/\/+$/, '')
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
@@ -168,9 +169,19 @@ function pickPlayUrl(data) {
 }
 
 async function list(q) {
-  const tab = q.tab === 'foryou' ? 'foryou' : 'trending'
   const cursor = String(q.cursor || '1')
-  const d = await upstream(`pinedrama/${tab}`, { lang: 'vi', cursor }, 10 * MIN)
+  // danh mục tự cào (mới nhất / có tập miễn phí / xem nhiều) — không tốn lượt key
+  if (q.tab === 'new' || q.tab === 'free' || q.tab === 'top') return pdtt.list(q.tab, Number(cursor) || 1)
+  const tab = q.tab === 'foryou' ? 'foryou' : 'trending'
+  let d
+  try {
+    d = await upstream(`pinedrama/${tab}`, { lang: 'vi', cursor }, 10 * MIN)
+  } catch (e) {
+    // nguồn sansekai lỗi → dùng danh mục tự cào
+    const own = pdtt.list('top', Number(cursor) || 1)
+    if (own.items.length) return own
+    throw e
+  }
   const items = listOf(d)
   const next = d?.cursor != null && d.cursor !== '' ? String(d.cursor) : String(Number(cursor) + 1)
   return { items, cursor: next, hasMore: !!(d?.has_more ?? items.length) && items.length > 0 }
@@ -180,17 +191,35 @@ async function search(q) {
   const query = String(q.q || '').trim()
   if (!query) throw new PdError('Thiếu từ khoá', 400)
   const page = Number(q.page) || 1
-  const d = await upstream('pinedrama/search', { query, page, lang: 'vi' }, 30 * MIN)
-  const items = listOf(d)
-  return { items, page: page + 1, hasMore: !!(d?.has_more ?? items.length >= 10) && items.length > 0 }
+  const own = page === 1 ? pdtt.search(query) : []
+  let d = null
+  try {
+    d = await upstream('pinedrama/search', { query, page, lang: 'vi' }, 30 * MIN)
+  } catch (e) {
+    if (!own.length) throw e
+  }
+  const theirs = d ? listOf(d) : []
+  const seen = new Set(own.map((x) => x.id))
+  const items = [...own, ...theirs.filter((x) => !seen.has(x.id))]
+  return { items, page: page + 1, hasMore: !!d && !!(d?.has_more ?? theirs.length >= 10) && theirs.length > 0 }
 }
 
 async function detail(q) {
   const id = String(q.id || '').replace(/\D+/g, '')
   if (!id) throw new PdError('Thiếu id phim', 400)
-  const d = await upstream('pinedrama/detail', { collection_id: id, lang: 'vi' }, 6 * 60 * MIN)
+  const own = pdtt.get(id)
+  let d
+  try {
+    d = await upstream('pinedrama/detail', { collection_id: id, lang: 'vi' }, 6 * 60 * MIN)
+  } catch (e) {
+    if (own) return own
+    throw e
+  }
   const base = d?.data && !d.collection_id ? d.data : d
-  return { ...normalize({ collection_id: id, ...base }), id }
+  const n = { ...normalize({ collection_id: id, ...base }), id }
+  if (own) for (const k of ['title', 'cover', 'desc', 'categories']) if (!n[k] || n[k] === 'Không tên') n[k] = own[k]
+  if (own && !n.episodes) n.episodes = own.episodes
+  return { ...n, free: own?.free || 0 }
 }
 
 async function episodeUrl(id, ep) {
@@ -205,6 +234,13 @@ async function play(req, res, q, setCors) {
   const id = String(q.id || '').replace(/\D+/g, '')
   const ep = Math.max(1, Number(q.ep) || 1)
   if (!id) throw new PdError('Thiếu id phim', 400)
+  // tập có link miễn phí (từ feed công khai) → phát thẳng từ CDN, không tốn lượt key
+  const free = pdtt.freeEpisode(id, ep)
+  if (free) {
+    setCors(res)
+    res.writeHead(302, { Location: free, 'Cache-Control': 'no-store' })
+    return res.end()
+  }
   const url = await episodeUrl(id, ep)
   setCors(res)
   res.writeHead(302, { Location: streamPath(url), 'Cache-Control': 'no-store' })
@@ -290,7 +326,7 @@ async function handle(req, res, pathName, query, { sendJSON, setCors }) {
     else if (p === 'detail') sendJSON(res, 200, { code: 0, data: await detail(query) })
     else if (p === 'play') await play(req, res, query, setCors)
     else if (p === 'stream') await stream(req, res, query, setCors)
-    else if (p === 'status') sendJSON(res, 200, { code: 0, data: { key: !!key(), cache: cache.size } })
+    else if (p === 'status') sendJSON(res, 200, { code: 0, data: { key: !!key(), cache: cache.size, catalog: pdtt.status() } })
     else sendJSON(res, 404, { code: -404, message: 'Không có' })
   } catch (e) {
     if (res.headersSent) res.destroy()

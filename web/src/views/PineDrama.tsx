@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clapperboard, Flame, Loader2, Search, Sparkles, X } from 'lucide-react'
-import { fmtViews, pdApi, usePdContinue, type PdItem } from '../lib/pinedrama'
+import { Clapperboard, Flame, Gift, Loader2, Search, Sparkles, TrendingUp, X } from 'lucide-react'
+import { fmtViews, pdApi, usePdContinue, type PdItem, type PdTab } from '../lib/pinedrama'
 import { PineDramaPlayer } from '../components/PineDramaPlayer'
 
 /** Thẻ phim ngắn (poster dọc). */
@@ -9,6 +9,9 @@ export function PdCard({ it, onOpen, note }: { it: PdItem; onOpen: () => void; n
     <button onClick={onOpen} className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-ink-900 text-left transition hover:border-gold-500/40">
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-ink-800">
         {it.cover && <img src={it.cover} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />}
+        {!!it.free && (
+          <span className="absolute right-1.5 top-1.5 rounded bg-emerald-500 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-ink-950">MIỄN PHÍ</span>
+        )}
         {(it.hot || it.isNew) && (
           <span className="absolute left-1.5 top-1.5 rounded bg-gold-500 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-ink-950">{it.hot ? 'HOT' : 'MỚI'}</span>
         )}
@@ -24,7 +27,7 @@ export function PdCard({ it, onOpen, note }: { it: PdItem; onOpen: () => void; n
 
 /** Trang Phim ngắn: Thịnh hành / Gợi ý / tìm kiếm, cuộn tải thêm, Đang xem dở. */
 export function PineDramaView() {
-  const [tab, setTab] = useState<'trending' | 'foryou'>('trending')
+  const [tab, setTab] = useState<PdTab>('new')
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [items, setItems] = useState<PdItem[]>([])
@@ -82,7 +85,7 @@ export function PineDramaView() {
     return () => io.disconnect()
   })
 
-  const tabBtn = (id: 'trending' | 'foryou', label: string, Icon: typeof Flame) => (
+  const tabBtn = (id: PdTab, label: string, Icon: typeof Flame) => (
     <button
       onClick={() => {
         setQuery('')
@@ -120,8 +123,10 @@ export function PineDramaView() {
         )}
       </form>
       <div className="no-scrollbar -mx-1 mb-5 flex gap-2 overflow-x-auto px-1">
+        {tabBtn('new', 'Mới nhất', Sparkles)}
         {tabBtn('trending', 'Thịnh hành', Flame)}
-        {tabBtn('foryou', 'Gợi ý', Sparkles)}
+        {tabBtn('free', 'Xem miễn phí', Gift)}
+        {tabBtn('top', 'Xem nhiều', TrendingUp)}
       </div>
 
       {!query && cont.length > 0 && (

@@ -14,7 +14,11 @@ export type PdItem = {
   hot: boolean
   isNew: boolean
   channel: string
+  /** số tập xem miễn phí (không tốn lượt key) */
+  free?: number
 }
+export type PdTab = 'new' | 'trending' | 'free' | 'top' | 'foryou'
+
 export type PdPage = { items: PdItem[]; cursor?: string; page?: number; hasMore: boolean }
 
 async function get<T>(path: string): Promise<T> {
@@ -25,7 +29,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const pdApi = {
-  list: (tab: 'trending' | 'foryou', cursor = '1') => get<PdPage>(`/pd/list?tab=${tab}&cursor=${encodeURIComponent(cursor)}`),
+  list: (tab: PdTab, cursor = '1') => get<PdPage>(`/pd/list?tab=${tab}&cursor=${encodeURIComponent(cursor)}`),
   search: (q: string, page = 1) => get<PdPage>(`/pd/search?q=${encodeURIComponent(q)}&page=${page}`),
   detail: (id: string) => get<PdItem>(`/pd/detail?id=${encodeURIComponent(id)}`),
   /** Link phát của tập (cầu nối chuyển hướng tới luồng HLS/MP4 đã ký) */

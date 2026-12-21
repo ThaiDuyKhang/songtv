@@ -15,7 +15,7 @@ import java.net.URL
  * Tập + vị trí đang xem lưu ở khoá "pdresume" — chung định dạng với web: {id:{id,title,cover,episodes,ep,p,t}}.
  */
 object Pine {
-    data class Item(val id: String, val title: String, val cover: String, val episodes: Int, val views: Long, val desc: String)
+    data class Item(val id: String, val title: String, val cover: String, val episodes: Int, val views: Long, val desc: String, val free: Int = 0)
 
     val enabled get() = Store.biliBridge.isNotBlank() && Site.info.pineDrama
 
@@ -41,7 +41,7 @@ object Pine {
     }
 
     private fun item(o: JSONObject) = Item(
-        o.optString("id"), o.optString("title"), o.optString("cover"), o.optInt("episodes"), o.optLong("views"), o.optString("desc"),
+        o.optString("id"), o.optString("title"), o.optString("cover"), o.optInt("episodes"), o.optLong("views"), o.optString("desc"), o.optInt("free"),
     )
 
     private fun items(d: JSONObject): List<Item> {
@@ -50,6 +50,9 @@ object Pine {
     }
 
     suspend fun list(tab: String = "trending", cursor: String = "1"): List<Item> = items(call("list?tab=${Uri.encode(tab)}&cursor=${Uri.encode(cursor)}"))
+
+    /** Hàng trang chủ: phim mới nhất (danh mục tự cào), không có thì thịnh hành. */
+    suspend fun home(): List<Item> = runCatching { list("new") }.getOrDefault(emptyList()).ifEmpty { runCatching { list("trending") }.getOrDefault(emptyList()) }
 
     suspend fun search(q: String): List<Item> = items(call("search?q=${Uri.encode(q)}"))
 
@@ -65,7 +68,7 @@ object Pine {
     fun card(it: Item, note: String? = null) = Channel(
         id = "pd:${it.id}", name = it.title, logo = it.cover, groups = listOf("Phim ngắn"), country = "",
         streams = emptyList(),
-        note = note ?: listOfNotNull(it.episodes.takeIf { n -> n > 0 }?.let { n -> "$n tập" }, it.views.takeIf { v -> v > 0 }?.let { v -> "${views(v)} lượt xem" }).joinToString(" · "),
+        note = note ?: listOfNotNull(if (it.free > 0) "Miễn phí" else null, it.episodes.takeIf { n -> n > 0 }?.let { n -> "$n tập" }, it.views.takeIf { v -> v > 0 }?.let { v -> "${views(v)} lượt xem" }).joinToString(" · "),
     )
 
     fun dramaId(ch: Channel) = ch.id.split(":").getOrNull(1).orEmpty()
