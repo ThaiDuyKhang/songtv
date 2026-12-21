@@ -256,15 +256,31 @@ async function crawl(log = () => {}) {
     }
     // feed đổi nội dung theo lần gọi → quét nhiều lượt, nhiều vùng
     state.phase = 'feed'
+    // số liệu bước feed để chẩn đoán khi withFree = 0
+    state.feed = { calls: 0, ok: 0, fail: 0, bytes: 0, items: 0, cid: 0, mp4: 0, ep: 0, error: '' }
     saveState()
     for (let pass = 0; pass < 4; pass++) {
       for (const region of ['VN', 'US', 'GB', 'BR', 'JP']) {
         try {
-          const items = proto.parseFeed(await request('/tiktok/md/mini_drama/feed/v1/', { count: 12, cursor: 0 }, { region, language: region === 'VN' ? 'vi' : 'en', binary: true }))
-          for (const it of items) if (addEpisode(it)) eps++
+          const buf = await request('/tiktok/md/mini_drama/feed/v1/', { count: 12, cursor: 0 }, { region, language: region === 'VN' ? 'vi' : 'en', binary: true })
+          const items = proto.parseFeed(buf)
+          const f = state.feed
+          f.ok++
+          f.bytes += buf.length
+          f.items += items.length
+          for (const it of items) {
+            if (it.collection_id) f.cid++
+            if (it.mp4) f.mp4++
+            if (it.episode) f.ep++
+            if (addEpisode(it)) eps++
+          }
+          log(`feed ${region}: ${buf.length} byte, ${items.length} tập, có mã phim ${items.filter((i) => i.collection_id).length}, có mp4 ${items.filter((i) => i.mp4).length}, có số tập ${items.filter((i) => i.episode).length}`)
         } catch (e) {
+          state.feed.fail++
+          state.feed.error = `${region}: ${e.message}`
           log(`feed ${region}: ${e.message}`)
         }
+        state.feed.calls++
         await sleep(300)
       }
     }
@@ -388,6 +404,7 @@ function status() {
     okAt: st.okAt || 0,
     error: st.error || '',
     progress: running && st.total ? `${st.done}/${st.total}` : '',
+    feed: st.feed || null,
     dataDir: DATA_DIR,
   }
 }
