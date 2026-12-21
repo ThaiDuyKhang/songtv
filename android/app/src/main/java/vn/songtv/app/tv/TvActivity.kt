@@ -29,6 +29,7 @@ import vn.songtv.app.Channel
 import vn.songtv.app.Labels
 import vn.songtv.app.Layout
 import vn.songtv.app.Bili
+import vn.songtv.app.Pine
 import vn.songtv.app.PlayQueue
 import vn.songtv.app.PlayerActivity
 import vn.songtv.app.R
@@ -69,7 +70,7 @@ class TvData {
         for (sec in Layout.arrange("tvhome", Layout.TV_HOME) { it.id }) when (sec.id) {
             "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
             "bili" -> bili.forEach { (t, l) -> add(t, l) }
-            "pinedrama" -> if (vn.songtv.app.Pine.enabled) add("Phim ngắn · PineDrama", pine)
+            "pinedrama" -> if (Pine.enabled) add("Phim ngắn · PineDrama", pine)
             "recent" -> add("Xem tiếp", Store.recent)
             "fav" -> add("Yêu thích", Store.favorites)
             "featured" -> add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
@@ -142,10 +143,10 @@ class TvActivity : ComponentActivity() {
 
     /** Hàng phim ngắn: phim đang xem dở trước, rồi thịnh hành. */
     fun loadPine() {
-        if (!vn.songtv.app.Pine.enabled) return
+        if (!Pine.enabled) return
         lifecycleScope.launch {
-            val cont = vn.songtv.app.Pine.continueList()
-            val hot = runCatching { vn.songtv.app.Pine.list("trending") }.getOrDefault(emptyList()).map { vn.songtv.app.Pine.card(it) }
+            val cont = Pine.continueList()
+            val hot = runCatching { Pine.list("trending") }.getOrDefault(emptyList()).map { Pine.card(it) }
             data.pine = (cont + hot.filter { h -> cont.none { it.id == h.id } }).take(40)
             data.bump()
         }
