@@ -42,6 +42,8 @@ class TvData {
     var featured by mutableStateOf<List<Channel>>(emptyList())
     /** Hàng video Bilibili (đã có tiêu đề), hàng "kênh theo dõi" đứng đầu nếu đã đăng nhập. */
     var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
+    /** Phim ngắn PineDrama: đang xem dở + thịnh hành */
+    var pine by mutableStateOf<List<Channel>>(emptyList())
     var biliUser by mutableStateOf<Bili.User?>(null)
     var biliError by mutableStateOf<String?>(null)
     var biliChannels by mutableStateOf<List<Bili.Ch>>(emptyList())
@@ -67,6 +69,7 @@ class TvData {
         for (sec in Layout.arrange("tvhome", Layout.TV_HOME) { it.id }) when (sec.id) {
             "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
             "bili" -> bili.forEach { (t, l) -> add(t, l) }
+            "pinedrama" -> if (vn.songtv.app.Pine.enabled) add("Phim ngắn · PineDrama", pine)
             "recent" -> add("Xem tiếp", Store.recent)
             "fav" -> add("Yêu thích", Store.favorites)
             "featured" -> add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
@@ -134,10 +137,23 @@ class TvActivity : ComponentActivity() {
         // thương hiệu + quyền quản trị (Site.info là state Compose nên giao diện tự vẽ lại)
         lifecycleScope.launch { vn.songtv.app.Site.refresh() }
         data.bump() // quay về từ trình phát: cập nhật "Xem tiếp", yêu thích
+        loadPine()
+    }
+
+    /** Hàng phim ngắn: phim đang xem dở trước, rồi thịnh hành. */
+    fun loadPine() {
+        if (!vn.songtv.app.Pine.enabled) return
+        lifecycleScope.launch {
+            val cont = vn.songtv.app.Pine.continueList()
+            val hot = runCatching { vn.songtv.app.Pine.list("trending") }.getOrDefault(emptyList()).map { vn.songtv.app.Pine.card(it) }
+            data.pine = (cont + hot.filter { h -> cont.none { it.id == h.id } }).take(40)
+            data.bump()
+        }
     }
 
     /** Các hàng Bilibili: kênh theo dõi (khi đã đăng nhập) + trang chủ bilibili.tv. */
     fun loadBili() {
+        loadPine()
         if (!Bili.enabled) {
             data.bili = emptyList()
             data.biliUser = null
@@ -210,7 +226,9 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
     val actions = remember {
         TvActions(
             play = { ch, list, title ->
-                if (Bili.isBili(ch)) {
+                if (Pine.isPine(ch)) {
+                    Pine.open(context as ComponentActivity, ch) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                } else if (Bili.isBili(ch)) {
                     Bili.open(context as ComponentActivity, ch, list, title) {
                         Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
                     }

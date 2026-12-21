@@ -76,7 +76,7 @@ fun ChannelArt(ch: Channel, modifier: Modifier = Modifier, big: Boolean = false)
                 color = Color.White.copy(alpha = 0.85f),
             )
         }
-        if (ch.logo.isNotBlank() && vn.songtv.app.Bili.isBili(ch)) {
+        if (ch.logo.isNotBlank() && (vn.songtv.app.Bili.isBili(ch) || vn.songtv.app.Pine.isPine(ch))) {
             // Video Bilibili: ảnh bìa phủ kín thẻ
             AsyncImage(
                 model = ch.logo,

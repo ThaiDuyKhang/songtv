@@ -100,6 +100,7 @@ export const HOME_SECTIONS = [
   { id: 'hero', label: 'Lời chào + kênh chính (đầu trang)' },
   { id: 'vn', label: 'Kênh Việt Nam' },
   { id: 'bili', label: 'Bilibili' },
+  { id: 'pinedrama', label: 'Phim ngắn PineDrama' },
   { id: 'featured', label: 'Kênh nổi bật' },
   { id: 'countries', label: 'Theo quốc gia' },
   { id: 'categories', label: 'Thể loại' },

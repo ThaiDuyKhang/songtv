@@ -21,6 +21,8 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
     private val rows = mutableListOf<ChannelAdapter>()
     private val biliRows = mutableListOf<BiliAdapter>()
     private var biliBox: LinearLayout? = null
+    private var pineBox: LinearLayout? = null
+    private var pineHot: List<Channel> = emptyList()
 
     private class Section(val view: View, val adapter: ChannelAdapter, val count: TextView?)
 
@@ -55,6 +57,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         recent = null
         favs = null
         biliBox = null
+        pineBox = null
         // Hero kiểu Netflix ở đầu trang: phim mới Bilibili xen kẽ kênh VN lớn (giống web)
         val hero = HeroView(act)
         container.addView(hero)
@@ -74,6 +77,13 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                     container.addView(b)
                 }
                 loadBili()
+            }
+            "pinedrama" -> {
+                pineBox = LinearLayout(act).also { b ->
+                    b.orientation = LinearLayout.VERTICAL
+                    container.addView(b)
+                }
+                loadPine(true)
             }
             "recent" -> recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
             "fav" -> favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
@@ -131,6 +141,34 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         }
         rows.forEach { it.refreshFavMarks() }
         biliRows.forEach { it.refreshFavMarks() }
+        loadPine(false)
+    }
+
+    /** Hàng "Phim ngắn" (PineDrama): đang xem dở + thịnh hành. [fetch] = tải lại danh sách thịnh hành. */
+    fun loadPine(fetch: Boolean) {
+        val box = pineBox ?: return
+        if (!Pine.enabled) {
+            box.removeAllViews()
+            return
+        }
+        act.lifecycleScope.launch {
+            if (fetch || pineHot.isEmpty()) pineHot = runCatching { Pine.list("trending") }.getOrDefault(emptyList()).map { Pine.card(it) }
+            val cont = Pine.continueList()
+            val items = cont + pineHot.filter { h -> cont.none { it.id == h.id } }
+            box.removeAllViews()
+            if (items.isEmpty()) return@launch
+            val head = header("Phim ngắn · PineDrama", null, null)
+            container.removeView(head)
+            box.addView(head)
+            val rv = RecyclerView(act)
+            rv.layoutManager = LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false)
+            rv.setPadding(act.dp(12), 0, act.dp(12), 0)
+            rv.clipToPadding = false
+            val adapter = BiliAdapter(onClick = { ch, list -> act.play(ch, list, "Phim ngắn") }, onLongClick = { })
+            rv.adapter = adapter
+            adapter.submitList(items.take(40))
+            box.addView(rv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     /** Tải lại các hàng Bilibili (gọi khi mở app, đổi cầu nối, đăng nhập / đăng xuất). */

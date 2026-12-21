@@ -31,6 +31,7 @@ const session = require('./lib/session')
 const appUpdate = require('./lib/app')
 const accounts = require('./lib/accounts')
 const siteCfg = require('./lib/site')
+const pineDrama = require('./lib/pinedrama')
 const media = require('./lib/media')
 const tv = require('./lib/tv')
 const cn = require('./lib/cn')
@@ -340,7 +341,7 @@ const server = http.createServer(async (req, res) => {
     sendJSON(res, 200, {
       ok: true,
       upstream: LIVE_UPSTREAM,
-      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof', 'site'],
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof', 'site', 'pd'],
       now: new Date().toISOString(),
     })
     return
@@ -348,6 +349,12 @@ const server = http.createServer(async (req, res) => {
 
   // Cập nhật app Android (đọc Releases GitHub bằng GITHUB_TOKEN đặt trên VPS)
   // Thương hiệu / meta / SEO của web (sửa ở Cài đặt, tài khoản quản trị)
+  // Phim ngắn PineDrama
+  if (path.startsWith('/pd/')) {
+    await pineDrama.handle(req, res, path, Object.fromEntries(url.searchParams), { sendJSON, setCors })
+    return
+  }
+
   if (path === '/site' || path === '/site/upload') {
     try {
       if (req.method === 'POST') {

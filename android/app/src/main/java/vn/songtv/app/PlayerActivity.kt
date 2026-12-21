@@ -365,7 +365,7 @@ class PlayerActivity : AppCompatActivity() {
         subView.text = meta
         infoTitle.text = channel.name
         infoMeta.text = meta
-        queueTitle.text = "${PlayQueue.title.ifBlank { "Danh sách" }} · ${list.size} kênh"
+        queueTitle.text = "${PlayQueue.title.ifBlank { "Danh sách" }} · ${list.size} ${if (Pine.isPine(channel)) "tập" else "kênh"}"
         findViewById<TextView>(R.id.sideTitle).text = queueTitle.text
         updateFav()
         btnPrev.isEnabled = list.size > 1
@@ -526,7 +526,12 @@ class PlayerActivity : AppCompatActivity() {
                         }
                     }
                     Player.STATE_READY -> onReady()
-                    Player.STATE_ENDED -> if (exo.isCurrentMediaItemLive || exo.duration == C.TIME_UNSET) onStreamFail("luồng bị ngắt") else setLoading(false)
+                    Player.STATE_ENDED -> if (exo.isCurrentMediaItemLive || exo.duration == C.TIME_UNSET) onStreamFail("luồng bị ngắt")
+                    else {
+                        setLoading(false)
+                        // phim ngắn: hết tập thì tự sang tập kế tiếp
+                        if (Pine.isPine(channel) && PlayQueue.index < PlayQueue.list.size - 1) stepChannel(1)
+                    }
                     else -> Unit
                 }
             }
@@ -597,7 +602,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 !resumeDone -> {
                     resumeDone = true
-                    val pos = Store.resumePos(channel.id)
+                    val pos = if (Pine.isPine(channel)) Pine.resumePos(channel) else Store.resumePos(channel.id)
                     if (pos > 0 && (d <= 0 || pos < d - 30_000)) {
                         player?.seekTo(pos)
                         toast("Xem tiếp từ ${fmtTime(pos)}")

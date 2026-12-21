@@ -71,9 +71,14 @@ object Hero {
         return (h % 360).toFloat()
     }
 
-    fun badge(ch: Channel) = if (Bili.isBili(ch)) "PHIM MỚI · BILIBILI" else "● TRỰC TIẾP"
+    fun badge(ch: Channel) = when {
+        Pine.isPine(ch) -> "PHIM NGẮN · PINEDRAMA"
+        Bili.isBili(ch) -> "PHIM MỚI · BILIBILI"
+        else -> "● TRỰC TIẾP"
+    }
 
     fun meta(ch: Channel) =
-        if (Bili.isBili(ch)) listOf(ch.note, "phụ đề / lồng tiếng Việt").filter { it.isNotBlank() }.joinToString(" · ")
+        if (Pine.isPine(ch)) listOf(ch.note, "phim ngắn tiếng Việt").filter { it.isNotBlank() }.joinToString(" · ")
+        else if (Bili.isBili(ch)) listOf(ch.note, "phụ đề / lồng tiếng Việt").filter { it.isNotBlank() }.joinToString(" · ")
         else "Xem trực tiếp ${ch.name} miễn phí · ${ch.streams.size} nguồn phát dự phòng"
 }

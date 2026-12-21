@@ -7,6 +7,8 @@ import { Flag } from '../components/Flag'
 import { useStore } from '../lib/store'
 import { BiliHome } from '../components/BiliHome'
 import { HeroCarousel } from '../components/HeroCarousel'
+import { PineDramaHome } from '../components/PineDramaHome'
+import { useSite } from '../lib/site'
 import { HOME_SECTIONS, arrange, useLayout } from '../lib/layout'
 
 export function Home({
@@ -17,6 +19,7 @@ export function Home({
   onCountry,
   onCategory,
   onOpenBili,
+  onOpenPd,
 }: {
   index: CatalogIndex | null
   featured: Channel[]
@@ -26,8 +29,10 @@ export function Home({
   onCountry: (code: string) => void
   onCategory: (id: string) => void
   onOpenBili: () => void
+  onOpenPd?: () => void
 }) {
   useStore()
+  const site = useSite()
   useLayout()
   // Ưu tiên kênh Việt Nam: kênh chính của hero, hàng đầu tiên, và đứng trước trong "Kênh nổi bật"
   const vnTop = useMemo(() => [...vn].sort((a, b) => b.s.length - a.s.length), [vn])
@@ -72,6 +77,7 @@ export function Home({
       )}
       </>
     ),
+    pinedrama: site.pineDrama !== '0' ? <PineDramaHome onOpenAll={() => onOpenPd?.()} /> : null,
     bili: (
       <>
       <BiliHome onOpenBili={onOpenBili} />

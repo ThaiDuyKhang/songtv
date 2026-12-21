@@ -2,6 +2,7 @@
  * Tài khoản SóngTV: đăng nhập trên cầu nối, đồng bộ dữ liệu giữa web / điện thoại / TV.
  * Mỗi khoá có thời điểm sửa (t); bên nào sửa sau thì thắng (riêng "resume" gộp từng video).
  */
+import { getPdResume, setPdResume, subscribePdResume, type PdResume } from './pinedrama'
 import { getBiliFavs, setBiliFavs, subscribeBiliFavs, type BiliFav } from './biliFav'
 import { getProfile, setProfile, subscribeProfile, type Profile } from './profile'
 import { useSyncExternalStore } from 'react'
@@ -17,8 +18,8 @@ const LS_USER = 'songtv.acc.user'
 const LS_T = 'songtv.sync.t'
 const LS_LAST = 'songtv.sync.last'
 
-type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web' | 'profile' | 'bfav'
-const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web', 'profile', 'bfav']
+type Key = 'fav' | 'recent' | 'resume' | 'follows' | 'layout.web' | 'profile' | 'bfav' | 'pdresume'
+const KEYS: Key[] = ['fav', 'recent', 'resume', 'follows', 'layout.web', 'profile', 'bfav', 'pdresume']
 type Item = { v: unknown; t: number }
 
 function ls(key: string) {
@@ -78,6 +79,8 @@ function getLocal(k: Key): unknown {
       return getProfile()
     case 'bfav':
       return getBiliFavs()
+    case 'pdresume':
+      return getPdResume()
   }
 }
 
@@ -100,6 +103,7 @@ function applyRemote(items: Record<string, Item>) {
       else if (k === 'layout.web') setAllLayout((it.v as never) || {})
       else if (k === 'profile') setProfile((it.v as Profile) || {})
       else if (k === 'bfav') setBiliFavs((it.v as BiliFav[]) || [])
+      else if (k === 'pdresume') setPdResume((it.v as Record<string, PdResume>) || {})
       times[k] = it.t
     }
     lsSet(LS_T, JSON.stringify(times))
@@ -230,6 +234,7 @@ export function startSync() {
   subscribeLayout(() => markDirty('layout.web'))
   subscribeProfile(() => markDirty('profile'))
   subscribeBiliFavs(() => markDirty('bfav'))
+  subscribePdResume(() => markDirty('pdresume'))
   subscribeFollows(() => markDirty('follows'))
   subscribeResume(() => markDirty('resume'))
   void syncNow()

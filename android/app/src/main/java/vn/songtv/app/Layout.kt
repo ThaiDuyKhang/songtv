@@ -21,11 +21,11 @@ object Layout {
     data class Item(val id: String, val label: String)
 
     val HOME = listOf(
-        Item("vn", "Kênh Việt Nam"), Item("bili", "Bilibili"), Item("recent", "Tiếp tục xem"),
+        Item("vn", "Kênh Việt Nam"), Item("bili", "Bilibili"), Item("pinedrama", "Phim ngắn PineDrama"), Item("recent", "Tiếp tục xem"),
         Item("fav", "Yêu thích"), Item("featured", "Nổi bật"), Item("categories", "Thể loại"), Item("countries", "Quốc gia"),
     )
     val TV_HOME = listOf(
-        Item("vn", "Kênh Việt Nam"), Item("bili", "Bilibili"), Item("recent", "Xem tiếp"), Item("fav", "Yêu thích"),
+        Item("vn", "Kênh Việt Nam"), Item("bili", "Bilibili"), Item("pinedrama", "Phim ngắn PineDrama"), Item("recent", "Xem tiếp"), Item("fav", "Yêu thích"),
         Item("featured", "Nổi bật"), Item("categories", "Các hàng theo thể loại"),
     )
     val BILI = listOf(

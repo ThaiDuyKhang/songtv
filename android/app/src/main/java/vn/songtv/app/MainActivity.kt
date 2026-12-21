@@ -229,6 +229,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun play(ch: Channel, list: List<Channel>, title: String) {
+        if (Pine.isPine(ch)) {
+            Pine.open(this, ch) { toast(it) }
+            return
+        }
         if (ch.streams.isEmpty()) {
             toast("Kênh này chưa có nguồn phát")
             return

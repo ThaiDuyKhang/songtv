@@ -84,6 +84,11 @@ object Store {
         get() = prefs.getString("resume_map", "{}") ?: "{}"
         set(v) = prefs.edit().putString("resume_map", v).apply()
 
+    /** Phim ngắn PineDrama đang xem (chung định dạng với web): {id:{id,title,cover,episodes,ep,p,t}}. */
+    var pdResumeJson: String
+        get() = prefs.getString("pd_resume", "{}") ?: "{}"
+        set(v) = prefs.edit().putString("pd_resume", v).apply()
+
     fun clearRecent() {
         recent = emptyList()
         prefs.edit().remove("recent").apply()
@@ -114,6 +119,11 @@ object Store {
         // gần hết (còn < 30 giây hoặc > 97%) hay mới xem < 10 giây thì coi như không cần xem tiếp
         val done = durMs > 0 && (durMs - posMs < 30_000 || posMs > durMs * 0.97)
         val p = if (posMs < 10_000 || done) 0L else posMs
+        // phim ngắn: nhớ tập đang xem (kể cả đã xem hết tập, để lần sau mở đúng tập)
+        if (id.startsWith("pd:")) {
+            if (ch != null) Pine.save(ch, if (done) 0L else posMs)
+            return
+        }
         // video Bilibili: lưu chung khoá với web để đổi thiết bị vẫn xem tiếp
         Resume.keyOf(id)?.let { key ->
             if (ch != null) Resume.save(key, p, durMs, ch)

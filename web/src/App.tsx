@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, Home as HomeIcon, Loader2, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
+import { Compass, Heart, Home as HomeIcon, Loader2, Clapperboard, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
 import { brandName, siteAsset, useSite } from './lib/site'
 import { AccountMenu, type AccountNav } from './components/AccountMenu'
+import { PineDramaView } from './views/PineDrama'
 import type { CatalogIndex, Channel, SearchRow } from './lib/types'
 import { findChannel, loadCountry, loadFeatured, loadIndex, loadLogos, loadSearchRows } from './lib/catalog'
 import { useStore } from './lib/store'
@@ -17,12 +18,13 @@ import { ChannelLogo } from './components/ChannelCard'
 import { Flag } from './components/Flag'
 import { arrange, useLayout } from './lib/layout'
 
-type View = 'home' | 'browse' | 'bili' | 'library' | 'import' | 'settings'
+type View = 'home' | 'browse' | 'bili' | 'phimngan' | 'library' | 'import' | 'settings'
 
 const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Trang chủ', icon: HomeIcon },
   { id: 'browse', label: 'Kênh', icon: Compass },
   { id: 'bili', label: 'Bilibili', icon: TvMinimalPlay },
+  { id: 'phimngan', label: 'Phim ngắn', icon: Clapperboard },
   { id: 'library', label: 'Thư viện', icon: Heart },
   { id: 'import', label: 'Nhập nguồn', icon: PlusCircle },
 ]
@@ -30,8 +32,8 @@ const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
 export default function App() {
   const { custom } = useStore()
   useLayout()
-  const nav = arrange('nav', NAV, (n) => n.id)
   const site = useSite()
+  const nav = arrange('nav', NAV, (n) => n.id).filter((n) => n.id !== 'phimngan' || site.pineDrama !== '0')
   const [libTab, setLibTab] = useState<{ tab: 'fav' | 'recent'; n: number } | null>(null)
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
@@ -256,6 +258,7 @@ export default function App() {
             onCountry={goCountry}
             onCategory={goCategory}
             onOpenBili={() => setView('bili')}
+            onOpenPd={() => setView('phimngan')}
           />
         )}
         {view === 'browse' && (
@@ -280,6 +283,7 @@ export default function App() {
               setView('bili')
             }}
           />}
+        {view === 'phimngan' && <PineDramaView />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
       </main>
 

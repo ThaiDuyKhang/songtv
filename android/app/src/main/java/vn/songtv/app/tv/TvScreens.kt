@@ -104,7 +104,8 @@ fun HomeScreen(data: TvData, actions: TvActions, firstFocus: FocusRequester) {
         }
     }
     val current = (if (showFocus) spot else null) ?: slides.getOrNull(idx % maxOf(1, slides.size)) ?: spot ?: data.vn.firstOrNull() ?: data.featured.firstOrNull()
-    val isBili = current != null && vn.songtv.app.Bili.isBili(current)
+    // video Bilibili / phim ngắn: banner dạng ảnh bìa
+    val isBili = current != null && (vn.songtv.app.Bili.isBili(current) || vn.songtv.app.Pine.isPine(current))
     val tint by animateColorAsState(current?.let { channelHue(it.id) } ?: Tv.Surface, tween(600), label = "tint")
 
     Box(Modifier.fillMaxSize().background(Tv.Background)) {

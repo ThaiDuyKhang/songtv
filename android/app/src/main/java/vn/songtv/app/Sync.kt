@@ -27,7 +27,7 @@ import java.net.URL
  * Mỗi khoá có thời điểm sửa; bên sửa sau thắng (riêng "resume" gộp từng video). Cùng giao thức với web.
  */
 object Sync {
-    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app", "profile", "bfav")
+    private val KEYS = listOf("fav", "recent", "resume", "follows", "layout.app", "profile", "bfav", "pdresume")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val main = Handler(Looper.getMainLooper())
     private val lock = Mutex()
@@ -82,12 +82,14 @@ object Sync {
     }
 
     /** Video Bilibili trong yêu thích / đã xem chỉ giữ trên máy (web không phát được dạng này). */
-    private fun tvOnly(l: List<Channel>) = l.filterNot { Bili.isBili(it) }
+    private fun appOnly(c: Channel) = Bili.isBili(c) || Pine.isPine(c)
+    private fun tvOnly(l: List<Channel>) = l.filterNot(::appOnly)
 
     private fun local(key: String): Any = when (key) {
         "fav" -> JSONArray().apply { tvOnly(Store.favorites).forEach { put(chanToWire(it)) } }
         "recent" -> JSONArray().apply { tvOnly(Store.recent).forEach { put(chanToWire(it)) } }
         "resume" -> Resume.map()
+        "pdresume" -> Pine.resumeMap()
         "follows" -> JSONArray(Store.followsJson)
         "profile" -> runCatching { JSONObject(Store.profileJson) }.getOrDefault(JSONObject())
         "bfav" -> JSONArray().apply { Store.favorites.filter { Bili.isBili(it) }.mapNotNull(::biliToWire).forEach { put(it) } }
@@ -106,15 +108,20 @@ object Sync {
                     if (t > Store.syncTime(k)) Store.setSyncTime(k, t)
                     continue
                 }
+                if (k == "pdresume") {
+                    Pine.merge(it.optJSONObject("v"))
+                    if (t > Store.syncTime(k)) Store.setSyncTime(k, t)
+                    continue
+                }
                 if (t <= Store.syncTime(k)) continue
                 when (k) {
                     "fav" -> {
                         val tv = it.optJSONArray("v")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::wireToChan) } } ?: emptyList()
-                        Store.setFavorites(tv + Store.favorites.filter { c -> Bili.isBili(c) })
+                        Store.setFavorites(tv + Store.favorites.filter(::appOnly))
                     }
                     "recent" -> {
                         val tv = it.optJSONArray("v")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::wireToChan) } } ?: emptyList()
-                        Store.setRecent((tv + Store.recent.filter { c -> Bili.isBili(c) }).take(40))
+                        Store.setRecent((tv + Store.recent.filter(::appOnly)).take(40))
                     }
                     "follows" -> Follows.setFromRemote(it.optJSONArray("v"))
                     "layout.app" -> it.optJSONObject("v")?.let { o -> Layout.KEYS.forEach { key -> Store.setLayoutRaw(key, o.optString(key)) } }

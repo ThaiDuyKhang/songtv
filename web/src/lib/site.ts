@@ -30,6 +30,8 @@ export type SiteConfig = {
   /** Hàng Bilibili được lấy (cách nhau dấu phẩy); rỗng = chỉ kênh đang theo dõi */
   biliRows: string
   biliSearch: string
+  /** Phim ngắn PineDrama: 1 bật / 0 tắt */
+  pineDrama: string
 }
 export const SITE_DEFAULTS: SiteConfig = {
   name: 'Sóng',
@@ -53,6 +55,7 @@ export const SITE_DEFAULTS: SiteConfig = {
   heroCount: '10',
   biliRows: 'recommend,timeline,kw:lồng tiếng,kw:phim ngắn,kw:vietsub,kw:hoạt hình,kw:hài hước,kw:âm nhạc',
   biliSearch: '1',
+  pineDrama: '1',
 }
 
 const LS = 'songtv.site'
