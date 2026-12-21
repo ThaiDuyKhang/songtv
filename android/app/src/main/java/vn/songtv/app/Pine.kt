@@ -15,7 +15,7 @@ import java.net.URL
  * Tập + vị trí đang xem lưu ở khoá "pdresume" — chung định dạng với web: {id:{id,title,cover,episodes,ep,p,t}}.
  */
 object Pine {
-    data class Item(val id: String, val title: String, val cover: String, val episodes: Int, val views: Long, val desc: String, val free: Int = 0)
+    data class Item(val id: String, val title: String, val cover: String, val episodes: Int, val views: Long, val desc: String, val free: Int = 0, val freeEps: List<Int> = emptyList())
 
     val enabled get() = Store.biliBridge.isNotBlank() && Site.info.pineDrama
 
@@ -42,6 +42,7 @@ object Pine {
 
     private fun item(o: JSONObject) = Item(
         o.optString("id"), o.optString("title"), o.optString("cover"), o.optInt("episodes"), o.optLong("views"), o.optString("desc"), o.optInt("free"),
+        o.optJSONArray("freeEps")?.let { a -> (0 until a.length()).map { a.optInt(it) }.filter { it > 0 } } ?: emptyList(),
     )
 
     private fun items(d: JSONObject): List<Item> {
@@ -49,10 +50,10 @@ object Pine {
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::item) }.filter { it.id.isNotBlank() }
     }
 
-    suspend fun list(tab: String = "trending", cursor: String = "1"): List<Item> = items(call("list?tab=${Uri.encode(tab)}&cursor=${Uri.encode(cursor)}"))
+    suspend fun list(tab: String = "new", cursor: String = "1"): List<Item> = items(call("list?tab=${Uri.encode(tab)}&cursor=${Uri.encode(cursor)}"))
 
-    /** Hàng trang chủ: phim mới nhất (danh mục tự cào), không có thì thịnh hành. */
-    suspend fun home(): List<Item> = runCatching { list("new") }.getOrDefault(emptyList()).ifEmpty { runCatching { list("trending") }.getOrDefault(emptyList()) }
+    /** Hàng trang chủ: phim mới nhất (danh mục tự cào). */
+    suspend fun home(): List<Item> = runCatching { list("new") }.getOrDefault(emptyList())
 
     suspend fun search(q: String): List<Item> = items(call("search?q=${Uri.encode(q)}"))
 
@@ -75,8 +76,8 @@ object Pine {
 
     fun episodeOf(ch: Channel) = ch.id.split(":").getOrNull(2)?.toIntOrNull() ?: 0
 
-    /** Danh sách tập (mỗi tập là một Channel). */
-    fun episodes(it: Item): List<Channel> = (1..maxOf(1, it.episodes)).map { n ->
+    /** Danh sách tập (mỗi tập là một Channel) — chỉ các tập đang có link xem miễn phí. */
+    fun episodes(it: Item): List<Channel> = (it.freeEps.ifEmpty { (1..maxOf(1, it.episodes)).toList() }).map { n ->
         Channel(
             id = "pd:${it.id}:$n", name = "${it.title} · Tập $n", logo = it.cover, groups = listOf("Phim ngắn"), country = "",
             streams = listOf(Stream("${base()}/pd/play?id=${Uri.encode(it.id)}&ep=$n", "PineDrama")),
@@ -91,7 +92,12 @@ object Pine {
     fun open(act: androidx.activity.ComponentActivity, ch: Channel, toast: (String) -> Unit) {
         val id = dramaId(ch)
         act.lifecycleScope.launch {
-            val info = runCatching { detail(id) }.getOrNull()
+            val got = runCatching { detail(id) }
+            if (got.isSuccess && got.getOrNull()?.freeEps.isNullOrEmpty()) {
+                toast("Phim này chưa có tập xem miễn phí — thử lại sau vài giờ")
+                return@launch
+            }
+            val info = got.getOrNull()
                 ?: Item(id, ch.name.substringBeforeLast(" · Tập "), ch.logo, ch.note.substringAfter("/", "").toIntOrNull() ?: 0, 0, "")
             val it = info.copy(
                 title = info.title.ifBlank { ch.name.substringBeforeLast(" · Tập ") },
@@ -99,9 +105,9 @@ object Pine {
             )
             val eps = episodes(it)
             val want = episodeOf(ch).takeIf { n -> n > 0 } ?: resumeEp(id)
-            val cur = eps.getOrNull(want - 1) ?: eps.first()
+            val cur = eps.firstOrNull { e -> episodeOf(e) == want } ?: eps.first()
             PlayQueue.set(eps, cur, it.title)
-            if (eps.size > 1) toast("${eps.size} tập · tự sang tập kế khi hết")
+            if (eps.size > 1) toast("${eps.size} tập xem được · tự sang tập kế khi hết")
             PlayerActivity.start(act)
         }
     }

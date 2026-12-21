@@ -83,7 +83,7 @@ export function BiliContentSettings({ Card }: { Card: (p: { title: string; icon:
         <input type="checkbox" checked={site.pineDrama !== '0'} onChange={(e) => void save({ pineDrama: e.target.checked ? '1' : '0' })} className="h-4 w-4 accent-[#f2b950]" />
         <span>
           <span className="block text-[13.5px] text-chalk-100">Phim ngắn PineDrama</span>
-          <span className="block text-[11.5px] text-chalk-500">Mục Phim ngắn + hàng ở trang chủ (web và app). Cần file data/pinedrama_key trên VPS để phát video</span>
+          <span className="block text-[11.5px] text-chalk-500">Mục Phim ngắn + hàng ở trang chủ (web và app). Danh mục tự cập nhật mỗi 4 giờ, chỉ phát tập có link miễn phí</span>
         </span>
       </label>
       <p className="mt-3 flex items-center gap-2 text-[12.5px] text-chalk-400">

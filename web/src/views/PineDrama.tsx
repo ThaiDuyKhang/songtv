@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Clapperboard, Flame, Gift, Loader2, Search, Sparkles, TrendingUp, X } from 'lucide-react'
+import { Clapperboard, Gift, Loader2, Search, Sparkles, TrendingUp, X } from 'lucide-react'
 import { fmtViews, pdApi, usePdContinue, type PdItem, type PdTab } from '../lib/pinedrama'
 import { PineDramaPlayer } from '../components/PineDramaPlayer'
 
@@ -85,7 +85,7 @@ export function PineDramaView() {
     return () => io.disconnect()
   })
 
-  const tabBtn = (id: PdTab, label: string, Icon: typeof Flame) => (
+  const tabBtn = (id: PdTab, label: string, Icon: typeof Gift) => (
     <button
       onClick={() => {
         setQuery('')
@@ -124,7 +124,6 @@ export function PineDramaView() {
       </form>
       <div className="no-scrollbar -mx-1 mb-5 flex gap-2 overflow-x-auto px-1">
         {tabBtn('new', 'Mới nhất', Sparkles)}
-        {tabBtn('trending', 'Thịnh hành', Flame)}
         {tabBtn('free', 'Xem miễn phí', Gift)}
         {tabBtn('top', 'Xem nhiều', TrendingUp)}
       </div>

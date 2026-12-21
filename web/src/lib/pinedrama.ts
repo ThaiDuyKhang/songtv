@@ -14,10 +14,12 @@ export type PdItem = {
   hot: boolean
   isNew: boolean
   channel: string
-  /** số tập xem miễn phí (không tốn lượt key) */
+  /** số tập đang xem được (link miễn phí) */
   free?: number
+  /** danh sách số tập đang xem được */
+  freeEps?: number[]
 }
-export type PdTab = 'new' | 'trending' | 'free' | 'top' | 'foryou'
+export type PdTab = 'new' | 'free' | 'top'
 
 export type PdPage = { items: PdItem[]; cursor?: string; page?: number; hasMore: boolean }
 

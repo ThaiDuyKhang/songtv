@@ -13,7 +13,6 @@ export function PineDramaHome({ onOpenAll }: { onOpenAll: () => void }) {
     let alive = true
     pdApi
       .list('new')
-      .then((p) => (p.items.length ? p : pdApi.list('trending')))
       .then((p) => alive && setItems(p.items.slice(0, 20)))
       .catch(() => undefined)
     return () => {

@@ -4,7 +4,7 @@
  *   - /aweme/v1/search/drama/         → danh mục phim (JSON, không cần đăng nhập)
  *   - /tiktok/md/mini_drama/feed/v1/  → tập miễn phí có link mp4 (protobuf, không cần đăng nhập)
  * Chạy nền mỗi 4 giờ, lưu DATA_DIR/pd-catalog.json. Không dùng token tài khoản / không lấy tập trả phí.
- * Không tốn lượt API key: tập có link miễn phí được phát thẳng, tập khác mới nhờ tới key.
+ * Chỉ phát các tập có link miễn phí (phát thẳng từ CDN TikTok).
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -214,8 +214,10 @@ function start() {
 const bigCmp = (a, b) => (BigInt(b) > BigInt(a) ? 1 : BigInt(b) < BigInt(a) ? -1 : 0)
 
 function view(s) {
-  const free = Object.keys(db.eps[s.id] || {}).length
-  return { id: s.id, title: s.title, cover: s.cover, episodes: s.episodes, views: s.views, categories: s.categories, tags: s.tags || [], desc: s.desc, hot: false, isNew: false, channel: '', free }
+  const now = Date.now()
+  const freeEps = Object.entries(db.eps[s.id] || {}).filter(([, e]) => now - e.at < EP_TTL).map(([n]) => Number(n)).sort((a, b) => a - b)
+  const free = freeEps.length
+  return { id: s.id, title: s.title, cover: s.cover, episodes: s.episodes, views: s.views, categories: s.categories, tags: s.tags || [], desc: s.desc, hot: false, isNew: false, channel: '', free, freeEps }
 }
 
 /** tab: new (id lớn = mới, vì id TikTok chứa thời gian) | free (có tập xem miễn phí) | top (nhiều lượt xem) */

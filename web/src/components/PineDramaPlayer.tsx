@@ -72,7 +72,7 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
           hls?.destroy()
           hls = null
           direct()
-        } else if (d.response?.code === 503 || d.response?.code === 403) fail('Máy chủ chưa có API key PineDrama hoặc key bị từ chối.')
+        } else if (d.response?.code === 404) fail('Tập này chưa có link xem miễn phí — thử tập khác hoặc quay lại sau vài giờ.')
         else fail('Không phát được tập này — nguồn đang bận hoặc tập đã bị gỡ.')
       })
       hls.loadSource(url)
@@ -102,7 +102,16 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
     }
   }, [seed.id, ep, info.title, info.cover, total, seed.title, seed.cover])
 
-  const next = () => total && ep < total && setEp(ep + 1)
+  // tập đang xem được (link miễn phí); chưa có thông tin thì coi như tất cả
+  const avail = info.freeEps
+  const nextEp = avail ? avail.find((n) => n > ep) : total && ep < total ? ep + 1 : undefined
+  const next = () => nextEp && setEp(nextEp)
+  useEffect(() => {
+    // tập đã lưu không còn link → nhảy tới tập xem được đầu tiên
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (avail?.length && !avail.includes(ep)) setEp(avail[0])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avail])
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-ink-950 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
@@ -117,9 +126,9 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
             {total ? `/${total}` : ''}
           </p>
         </div>
-        {total > ep && (
+        {!!nextEp && (
           <button onClick={next} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-chalk-100 hover:bg-white/20">
-            <SkipForward size={14} /> Tập {ep + 1}
+            <SkipForward size={14} /> Tập {nextEp}
           </button>
         )}
       </div>
@@ -169,7 +178,9 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
                 <button
                   key={n}
                   onClick={() => setEp(n)}
-                  className={`rounded-lg py-2 text-[13px] font-semibold transition ${
+                  disabled={!!avail && !avail.includes(n)}
+                  title={avail && !avail.includes(n) ? 'Chưa có link xem miễn phí' : undefined}
+                  className={`rounded-lg py-2 text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:bg-white/[0.02] disabled:text-chalk-600 ${
                     n === ep ? 'bg-gold-500 text-ink-950' : 'bg-white/[0.06] text-chalk-200 hover:bg-white/[0.12]'
                   }`}
                 >
@@ -180,7 +191,7 @@ export function PineDramaPlayer({ seed, onClose }: { seed: PdItem; onClose: () =
           ) : (
             <p className="text-[13px] text-chalk-500">Đang tải danh sách tập…</p>
           )}
-          <p className="mt-5 text-[11.5px] leading-relaxed text-chalk-500">Nguồn: PineDrama (TikTok). Mỗi tập 1–3 phút, tự sang tập kế tiếp khi hết.</p>
+          <p className="mt-5 text-[11.5px] leading-relaxed text-chalk-500">Nguồn: PineDrama (TikTok). Chỉ các tập sáng màu đang có link xem miễn phí; danh sách tự làm mới mỗi vài giờ.</p>
         </div>
       </div>
     </div>
