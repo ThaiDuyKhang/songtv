@@ -46,7 +46,8 @@ const outDir = join(root, 'm3u')
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 
-const head = '#EXTM3U playlist-name="AnTV"'
+// Lịch phát sóng (XMLTV) cho app IPTV có hỗ trợ EPG; khớp kênh theo tvg-id / tên.
+const head = '#EXTM3U x-tvg-url="https://epg.io.vn/epg.xml.gz" url-tvg="https://epg.io.vn/epg.xml.gz" playlist-name="AnTV"'
 const all = [head]
 const allBackup = []
 let total = 0
