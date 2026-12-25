@@ -16,6 +16,8 @@ const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ' },
   { id: 'browse', label: 'Kênh' },
   { id: 'bili', label: 'Bilibili' },
+  { id: 'phimngan', label: 'Phim ngắn' },
+  { id: 'lichphatsong', label: 'Lịch phát sóng' },
   { id: 'library', label: 'Thư viện' },
   { id: 'import', label: 'Nhập nguồn' },
 ]

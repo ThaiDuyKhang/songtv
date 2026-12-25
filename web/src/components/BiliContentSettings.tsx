@@ -22,7 +22,7 @@ export function BiliContentSettings({ Card }: { Card: (p: { title: string; icon:
   const on = new Set(String(site.biliRows ?? '').split(',').map((x) => x.trim()).filter(Boolean))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  const save = async (patch: { biliRows?: string; biliSearch?: string; pineDrama?: string }) => {
+  const save = async (patch: { biliRows?: string; biliSearch?: string; pineDrama?: string; epg?: string }) => {
     setBusy(true)
     setMsg('')
     try {
@@ -84,6 +84,13 @@ export function BiliContentSettings({ Card }: { Card: (p: { title: string; icon:
         <span>
           <span className="block text-[13.5px] text-chalk-100">Phim ngắn PineDrama</span>
           <span className="block text-[11.5px] text-chalk-500">Mục Phim ngắn + hàng ở trang chủ (web và app). Danh mục tự cập nhật mỗi 4 giờ, chỉ phát tập có link miễn phí</span>
+        </span>
+      </label>
+      <label className="mt-1.5 flex cursor-pointer items-center gap-3 rounded-lg bg-white/[0.03] px-3 py-2.5 hover:bg-white/[0.06]">
+        <input type="checkbox" checked={site.epg !== '0'} onChange={(e) => void save({ epg: e.target.checked ? '1' : '0' })} className="h-4 w-4 accent-[#f2b950]" />
+        <span>
+          <span className="block text-[13.5px] text-chalk-100">Lịch phát sóng (EPG)</span>
+          <span className="block text-[11.5px] text-chalk-500">Mục Lịch phát sóng (web và app). Cần đặt nguồn XMLTV trong data/epg-sources.txt trên máy chủ</span>
         </span>
       </label>
       <p className="mt-3 flex items-center gap-2 text-[12.5px] text-chalk-400">

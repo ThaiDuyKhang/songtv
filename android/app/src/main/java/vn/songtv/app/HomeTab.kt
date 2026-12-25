@@ -22,6 +22,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
     private val biliRows = mutableListOf<BiliAdapter>()
     private var biliBox: LinearLayout? = null
     private var pineBox: LinearLayout? = null
+    private var epgBox: LinearLayout? = null
     private var pineHot: List<Channel> = emptyList()
 
     private class Section(val view: View, val adapter: ChannelAdapter, val count: TextView?)
@@ -58,6 +59,7 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
         favs = null
         biliBox = null
         pineBox = null
+        epgBox = null
         // Hero kiểu Netflix ở đầu trang: phim mới Bilibili xen kẽ kênh VN lớn (giống web)
         val hero = HeroView(act)
         container.addView(hero)
@@ -84,6 +86,13 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
                     container.addView(b)
                 }
                 loadPine(true)
+            }
+            "lichphatsong" -> {
+                epgBox = LinearLayout(act).also { b ->
+                    b.orientation = LinearLayout.VERTICAL
+                    container.addView(b)
+                }
+                loadEpg()
             }
             "recent" -> recent = rowSection("Tiếp tục xem", "Tất cả") { act.openLibrary(LibraryTab.RECENT) }
             "fav" -> favs = rowSection("Yêu thích", "Tất cả") { act.openLibrary(LibraryTab.FAV) }
@@ -167,6 +176,35 @@ class HomeTab(private val act: MainActivity, private val root: SwipeRefreshLayou
             val adapter = BiliAdapter(onClick = { ch, list -> act.play(ch, list, "Phim ngắn") }, onLongClick = { })
             rv.adapter = adapter
             adapter.submitList(items.take(40))
+            box.addView(rv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** Hàng "Lịch phát sóng": kênh đang phát, bấm mở lịch cả ngày. */
+    fun loadEpg() {
+        val box = epgBox ?: return
+        box.removeAllViews()
+        if (!Epg.enabled) return
+        act.lifecycleScope.launch {
+            val vn = runCatching { Catalog.country(act, "VN") }.getOrDefault(emptyList())
+            val nm = runCatching { Epg.now(vn) }.getOrDefault(emptyMap())
+            val has = vn.filter { nm[it.id]?.let { n -> n.now != null || n.next != null } == true }
+            box.removeAllViews()
+            if (has.isEmpty()) return@launch
+            val head = header("Lịch phát sóng", "Mở") { act.startActivity(android.content.Intent(act, EpgActivity::class.java)) }
+            container.removeView(head)
+            box.addView(head)
+            val rv = RecyclerView(act)
+            rv.layoutManager = LinearLayoutManager(act, LinearLayoutManager.HORIZONTAL, false)
+            rv.setPadding(act.dp(12), 0, act.dp(12), 0)
+            rv.clipToPadding = false
+            val adapter = ChannelAdapter(
+                row = true,
+                onClick = { ch, _ -> act.startActivity(android.content.Intent(act, EpgActivity::class.java).putExtra("channel", ch.id)) },
+                onLongClick = { act.toggleFav(it) },
+            )
+            rv.adapter = adapter
+            adapter.submitList(has)
             box.addView(rv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
     }

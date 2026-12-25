@@ -45,6 +45,8 @@ class TvData {
     var bili by mutableStateOf<List<Pair<String, List<Channel>>>>(emptyList())
     /** Phim ngắn PineDrama: đang xem dở + thịnh hành */
     var pine by mutableStateOf<List<Channel>>(emptyList())
+    /** Kênh VN đang có lịch phát sóng (EPG) */
+    var epgNow by mutableStateOf<List<Channel>>(emptyList())
     var biliUser by mutableStateOf<Bili.User?>(null)
     var biliError by mutableStateOf<String?>(null)
     var biliChannels by mutableStateOf<List<Bili.Ch>>(emptyList())
@@ -71,6 +73,7 @@ class TvData {
             "vn" -> add("Kênh Việt Nam", vn.sortedByDescending { it.streams.size })
             "bili" -> bili.forEach { (t, l) -> add(t, l) }
             "pinedrama" -> if (Pine.enabled) add("Phim ngắn mới · PineDrama", pine)
+            "lichphatsong" -> if (Epg.enabled) add("Đang chiếu · Lịch phát sóng", epgNow)
             "recent" -> add("Xem tiếp", Store.recent)
             "fav" -> add("Yêu thích", Store.favorites)
             "featured" -> add("Nổi bật", featured.sortedByDescending { it.country == "VN" })
@@ -152,9 +155,22 @@ class TvActivity : ComponentActivity() {
         }
     }
 
+    /** Hàng "Đang chiếu": kênh VN đang có lịch phát sóng. */
+    fun loadEpgTv() {
+        if (!Epg.enabled) {
+            data.epgNow = emptyList(); data.bump(); return
+        }
+        lifecycleScope.launch {
+            val nm = runCatching { Epg.now(data.vn) }.getOrDefault(emptyMap())
+            data.epgNow = data.vn.filter { nm[it.id]?.let { n -> n.now != null || n.next != null } == true }.take(40)
+            data.bump()
+        }
+    }
+
     /** Các hàng Bilibili: kênh theo dõi (khi đã đăng nhập) + trang chủ bilibili.tv. */
     fun loadBili() {
         loadPine()
+        loadEpgTv()
         if (!Bili.enabled) {
             data.bili = emptyList()
             data.biliUser = null
@@ -199,6 +215,7 @@ class TvActivity : ComponentActivity() {
             data.vn = runCatching { Catalog.country(this@TvActivity, "VN") }.getOrDefault(emptyList())
             data.featured = runCatching { Catalog.featured(this@TvActivity) }.getOrDefault(emptyList())
             data.bump()
+            loadEpgTv()
             data.all = runCatching { Catalog.all(this@TvActivity) }.getOrDefault(emptyList())
             data.loading = false
             data.bump()

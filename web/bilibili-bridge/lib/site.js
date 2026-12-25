@@ -41,6 +41,7 @@ const DEFAULTS = {
   biliSearch: '1',
   // Phim ngắn PineDrama: 1 bật / 0 tắt (ẩn trên web + app, cầu nối không gọi API)
   pineDrama: '1',
+  epg: '1',
 }
 const KEYS = Object.keys(DEFAULTS)
 const LIMITS = { description: 300, keywords: 400, title: 120, biliRows: 600 }
@@ -74,6 +75,7 @@ function save(body) {
   cur.heroInterval = String(Math.min(30, Math.max(3, parseInt(cur.heroInterval, 10) || 8)))
   cur.biliSearch = cur.biliSearch === '0' ? '0' : '1'
   cur.pineDrama = cur.pineDrama === '0' ? '0' : '1'
+  cur.epg = cur.epg === '0' ? '0' : '1'
   cur.heroCount = String(Math.min(20, Math.max(2, parseInt(cur.heroCount, 10) || 10)))
   for (const k of ['siteUrl', 'logo', 'favicon', 'ogImage']) {
     if (cur[k] && !/^(https?:\/\/|\/site\/file\/)/.test(cur[k])) throw Object.assign(new Error(`"${k}" phải là địa chỉ http(s)`), { status: 400 })

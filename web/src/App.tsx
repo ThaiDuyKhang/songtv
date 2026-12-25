@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, Home as HomeIcon, Loader2, Clapperboard, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
+import { Compass, Heart, Home as HomeIcon, Loader2, CalendarDays, Clapperboard, PlusCircle, Search, Settings2, Tv, TvMinimalPlay, X } from 'lucide-react'
 import { brandName, siteAsset, useSite } from './lib/site'
 import { AccountMenu, type AccountNav } from './components/AccountMenu'
 import { PineDramaView } from './views/PineDrama'
+import { EpgView } from './views/Epg'
 import type { CatalogIndex, Channel, SearchRow } from './lib/types'
 import { findChannel, loadCountry, loadFeatured, loadIndex, loadLogos, loadSearchRows } from './lib/catalog'
 import { useStore } from './lib/store'
@@ -18,13 +19,14 @@ import { ChannelLogo } from './components/ChannelCard'
 import { Flag } from './components/Flag'
 import { arrange, useLayout } from './lib/layout'
 
-type View = 'home' | 'browse' | 'bili' | 'phimngan' | 'library' | 'import' | 'settings'
+type View = 'home' | 'browse' | 'bili' | 'phimngan' | 'lichphatsong' | 'library' | 'import' | 'settings'
 
 const NAV: { id: View; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: 'Trang chủ', icon: HomeIcon },
   { id: 'browse', label: 'Kênh', icon: Compass },
   { id: 'bili', label: 'Bilibili', icon: TvMinimalPlay },
   { id: 'phimngan', label: 'Phim ngắn', icon: Clapperboard },
+  { id: 'lichphatsong', label: 'Lịch phát sóng', icon: CalendarDays },
   { id: 'library', label: 'Thư viện', icon: Heart },
   { id: 'import', label: 'Nhập nguồn', icon: PlusCircle },
 ]
@@ -33,7 +35,7 @@ export default function App() {
   const { custom } = useStore()
   useLayout()
   const site = useSite()
-  const nav = arrange('nav', NAV, (n) => n.id).filter((n) => n.id !== 'phimngan' || site.pineDrama !== '0')
+  const nav = arrange('nav', NAV, (n) => n.id).filter((n) => (n.id !== 'phimngan' || site.pineDrama !== '0') && (n.id !== 'lichphatsong' || site.epg !== '0'))
   const [libTab, setLibTab] = useState<{ tab: 'fav' | 'recent'; n: number } | null>(null)
   const [view, setView] = useState<View>(() => {
     // Cho phép mở thẳng một tab bằng đường dẫn, ví dụ /#bili
@@ -284,6 +286,7 @@ export default function App() {
             }}
           />}
         {view === 'phimngan' && <PineDramaView />}
+        {view === 'lichphatsong' && <EpgView onPlay={openChannel} />}
         {view === 'import' && <ImportView onPlay={openChannel} />}
       </main>
 

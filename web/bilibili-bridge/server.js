@@ -32,6 +32,8 @@ const appUpdate = require('./lib/app')
 const accounts = require('./lib/accounts')
 const siteCfg = require('./lib/site')
 const pineDrama = require('./lib/pinedrama')
+const epg = require('./lib/epg')
+epg.start() // lịch phát sóng: tải XMLTV nền
 require('./lib/pdtt').start() // danh mục PineDrama tự cào nền (mỗi 4 giờ)
 const media = require('./lib/media')
 const tv = require('./lib/tv')
@@ -342,7 +344,7 @@ const server = http.createServer(async (req, res) => {
     sendJSON(res, 200, {
       ok: true,
       upstream: LIVE_UPSTREAM,
-      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof', 'site', 'pd'],
+      features: ['live', 'tv', 'cn', 'mpd', 'stream', 'login', 'home2', 'feed', 'diag', 'app', 'acc', 'feedof', 'site', 'pd', 'epg'],
       now: new Date().toISOString(),
     })
     return
@@ -353,6 +355,11 @@ const server = http.createServer(async (req, res) => {
   // Phim ngắn PineDrama
   if (path.startsWith('/pd/')) {
     await pineDrama.handle(req, res, path, Object.fromEntries(url.searchParams), { sendJSON, setCors })
+    return
+  }
+
+  if (path.startsWith('/epg/')) {
+    await epg.handle(req, res, path, Object.fromEntries(url.searchParams), { sendJSON, setCors })
     return
   }
 

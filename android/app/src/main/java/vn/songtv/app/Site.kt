@@ -31,6 +31,7 @@ object Site {
         val biliSearch: Boolean = true,
         /** Phim ngắn PineDrama (quản trị bật / tắt) */
         val pineDrama: Boolean = true,
+        val epg: Boolean = true,
     ) {
         val brand get() = "$name$accent".ifBlank { "AnTV" }
     }
@@ -64,6 +65,7 @@ object Site {
         heroCount = (o.optString("heroCount", "10").toIntOrNull() ?: 10).coerceIn(2, 20),
         biliSearch = o.optString("biliSearch", "1") != "0",
         pineDrama = o.optString("pineDrama", "1") != "0",
+        epg = o.optString("epg", "1") != "0",
     )
 
     /** Tải lại từ cầu nối (lúc mở app, khi đăng nhập / đăng xuất). Lỗi thì giữ bản đã lưu. */
