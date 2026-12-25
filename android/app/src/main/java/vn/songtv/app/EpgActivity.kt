@@ -158,7 +158,8 @@ class EpgActivity : AppCompatActivity() {
             withEpg = vn.filter { nowMap[it.id]?.let { n -> n.now != null || n.next != null } == true }
             spinner.visibility = View.GONE
             if (withEpg.isEmpty()) {
-                empty.text = "Chưa có lịch phát sóng. Người quản trị cần đặt nguồn EPG (data/epg-sources.txt) trên máy chủ."
+                empty.text = if (Site.canEdit) "Chưa lấy được lịch. Đặt nguồn XMLTV trong data/epg-sources.txt trên máy chủ."
+                else "Lịch phát sóng đang được cập nhật, vui lòng quay lại sau."
                 empty.visibility = View.VISIBLE
                 return@launch
             }

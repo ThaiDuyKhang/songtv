@@ -3,6 +3,7 @@ import { CalendarDays, Loader2, Play, Radio } from 'lucide-react'
 import type { Channel } from '../lib/types'
 import { loadCountry } from '../lib/catalog'
 import { epgApi, fmtClock, dayKey, dayLabel, type EpgNow, type EpgProg } from '../lib/epg'
+import { useSiteEditable } from '../lib/site'
 
 /** Tab Lịch phát sóng: chọn kênh (có EPG) + ngày, xem lịch, highlight chương trình đang chiếu, bấm xem kênh. */
 export function EpgView({ onPlay }: { onPlay: (ch: Channel) => void }) {
@@ -17,6 +18,7 @@ export function EpgView({ onPlay }: { onPlay: (ch: Channel) => void }) {
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(() => Date.now())
   const nowRef = useRef<HTMLLIElement>(null)
+  const { canEdit } = useSiteEditable()
 
   // cập nhật "đang chiếu" mỗi phút
   useEffect(() => {
@@ -87,11 +89,15 @@ export function EpgView({ onPlay }: { onPlay: (ch: Channel) => void }) {
     return (
       <div className="mx-auto max-w-lg px-6 py-20 text-center">
         <CalendarDays className="mx-auto mb-4 text-chalk-600" size={40} />
-        <h1 className="mb-2 font-title text-xl font-bold text-chalk-100">Chưa có lịch phát sóng</h1>
-        <p className="text-[13.5px] leading-relaxed text-chalk-400">
-          Chưa lấy được dữ liệu lịch từ nguồn EPG. Người quản trị cần đặt link nguồn XMLTV trong tệp{' '}
-          <code className="rounded bg-white/10 px-1.5 py-0.5 text-chalk-200">data/epg-sources.txt</code> trên máy chủ, rồi chờ vài phút.
-        </p>
+        <h1 className="mb-2 font-title text-xl font-bold text-chalk-100">Lịch phát sóng chưa sẵn sàng</h1>
+        {canEdit ? (
+          <p className="text-[13.5px] leading-relaxed text-chalk-400">
+            Chưa lấy được dữ liệu lịch từ nguồn EPG. Đặt link nguồn XMLTV trong tệp{' '}
+            <code className="rounded bg-white/10 px-1.5 py-0.5 text-chalk-200">data/epg-sources.txt</code> trên máy chủ, rồi chờ vài phút.
+          </p>
+        ) : (
+          <p className="text-[13.5px] leading-relaxed text-chalk-400">Lịch phát sóng đang được cập nhật, vui lòng quay lại sau.</p>
+        )}
       </div>
     )
 
