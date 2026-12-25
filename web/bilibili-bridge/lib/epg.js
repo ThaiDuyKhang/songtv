@@ -27,13 +27,14 @@ const KEEP_PAST = 6 * HOUR // giữ lại chương trình đã phát trong 6 gi�
 const KEEP_FUTURE = 3 * 24 * HOUR // và lịch tới 3 ngày
 const LOCK_TTL = 20 * 60e3
 /** Tăng số này khi đổi cách tải/khớp → deploy xong tự tải lại ngay */
-const EPG_VER = 1
+const EPG_VER = 2 // đổi nguồn mặc định sang epg.io.vn → deploy xong tự tải lại
 
 /** Nguồn mặc định (community, có thể đổi): các URL XMLTV gộp kênh Việt Nam.
  *  Đặt nguồn riêng trong data/epg-sources.txt để ghi đè hoàn toàn danh sách này. */
 const DEFAULT_SOURCES = [
-  'https://raw.githubusercontent.com/AqFad2811/epg/main/epg.xml',
-  'https://raw.githubusercontent.com/AqFad2811/epg/main/vietnam.xml',
+  // epg.io.vn (lichphatsong.io.vn) — lịch phát sóng truyền hình Việt Nam, dạng XMLTV.
+  // Bản khác: epgc.xml.gz (kèm mô tả đầy đủ), epg.xml (không nén). Đổi trong data/epg-sources.txt.
+  'https://epg.io.vn/epg.xml.gz',
 ]
 
 function sources() {
