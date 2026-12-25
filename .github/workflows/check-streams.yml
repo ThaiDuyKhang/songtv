@@ -1,0 +1,38 @@
+# Mỗi ngày kiểm tra các nguồn kênh, ghi web/public/catalog/alive.json. Commit này làm Cloudflare build lại
+# web, và danh sách IPTV (.m3u) được tạo lại với nguồn còn sống lên đầu.
+name: Kiểm tra nguồn kênh
+
+on:
+  schedule:
+    - cron: '17 20 * * *' # 03:17 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-streams
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Kiểm tra nguồn
+        run: node web/scripts/check_streams.mjs
+      - name: Thử tạo danh sách .m3u
+        run: node web/scripts/build_m3u.mjs
+      - name: Lưu kết quả
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add web/public/catalog/alive.json
+          if git diff --cached --quiet; then echo "Không đổi"; exit 0; fi
+          git commit -m "Kiểm tra nguồn kênh $(date -u +%F)"
+          git pull --rebase -q origin main
+          git push
