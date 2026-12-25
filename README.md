@@ -43,6 +43,18 @@ Kênh truyền hình chỉ cần web là xem được. **Bilibili, tài khoản,
 
 ---
 
+## Danh sách IPTV (.m3u) cho APTV, VLC…
+
+Mỗi lần build, `web/scripts/build_m3u.mjs` tạo danh sách phát từ danh mục kênh. Đây là file tĩnh, không tốn lượt Worker:
+
+| Link | Nội dung |
+|---|---|
+| `https://tv.thaiduykhang.com/iptv.m3u` | Tất cả kênh (Việt Nam trước), mỗi quốc gia một nhóm |
+| `https://tv.thaiduykhang.com/m3u/vn.m3u` | Riêng một quốc gia (mã 2 chữ viết thường: `vn`, `kr`, `jp`, `us`…) |
+
+Bỏ kênh 18+; mỗi kênh lấy luồng đầu tiên. Kênh cần Referer / User-Agent có thêm dòng `#EXTVLCOPT`.
+Trong APTV: **Playlists → + → Add playlist from URL**, dán link.
+
 ## 1. Quy trình làm việc hằng ngày
 
 Mọi thay đổi đều **push thẳng lên nhánh `main`**, mọi thứ tự cập nhật:

@@ -16,3 +16,7 @@ npm-debug.log*
 .env
 .env.local
 .wrangler/
+
+# Danh sách IPTV tạo lúc build (scripts/build_m3u.mjs)
+public/iptv.m3u
+public/m3u/
