@@ -53,7 +53,7 @@ object Epg {
             val o = d.optJSONObject(ch.id) ?: continue
             out[ch.id] = NowNext(prog(o.optJSONObject("now")), prog(o.optJSONObject("next")))
         }
-        out
+        return out
     }
 
     /** Lịch cả ngày của một kênh. date = YYYY-MM-DD theo giờ máy. */

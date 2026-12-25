@@ -30,6 +30,7 @@ import vn.songtv.app.Labels
 import vn.songtv.app.Layout
 import vn.songtv.app.Bili
 import vn.songtv.app.Pine
+import vn.songtv.app.Epg
 import vn.songtv.app.PlayQueue
 import vn.songtv.app.PlayerActivity
 import vn.songtv.app.R
