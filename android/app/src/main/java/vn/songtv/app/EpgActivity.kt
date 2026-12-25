@@ -1,6 +1,9 @@
 package vn.songtv.app
 
+import android.app.Dialog
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -24,6 +27,7 @@ class EpgActivity : AppCompatActivity() {
     private var nowMap: Map<String, Epg.NowNext> = emptyMap()
     private var sel: Channel? = null
     private var dayOffset = 0
+    private var nDays = 4
 
     private lateinit var chanRow: LinearLayout
     private lateinit var dateRow: LinearLayout
@@ -125,7 +129,8 @@ class EpgActivity : AppCompatActivity() {
 
     private fun buildDates() {
         dateRow.removeAllViews()
-        for (i in 0 until 4) {
+        dateRow.visibility = if (nDays > 1) View.VISIBLE else View.GONE
+        for (i in 0 until nDays) {
             val b = pill(Epg.dayLabel(i), i == dayOffset) {
                 dayOffset = i; buildDates(); loadDay()
             }
@@ -154,6 +159,8 @@ class EpgActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val vn = runCatching { Catalog.country(this@EpgActivity, "VN") }.getOrDefault(emptyList())
             channels = vn
+            nDays = runCatching { Epg.dayCount() }.getOrDefault(1)
+            buildDates()
             nowMap = runCatching { Epg.now(vn) }.getOrDefault(emptyMap())
             withEpg = vn.filter { nowMap[it.id]?.let { n -> n.now != null || n.next != null } == true }
             spinner.visibility = View.GONE
@@ -233,6 +240,8 @@ class EpgActivity : AppCompatActivity() {
             setBackgroundColor(if (live) 0x26F2B950 else 0)
             setPadding(dp(8), dp(10), dp(8), dp(10))
             alpha = if (past) 0.5f else 1f
+            isClickable = true
+            setOnClickListener { showDetail(p) }
         }
         val time = TextView(this).apply {
             text = Epg.hhmm(p.start)
@@ -259,6 +268,58 @@ class EpgActivity : AppCompatActivity() {
         }
         row.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         return row
+    }
+
+    /** Hộp chi tiết một chương trình. */
+    private fun showDetail(p: Epg.Prog) {
+        val ch = sel ?: return
+        val now = System.currentTimeMillis()
+        val stop = if (p.stop > 0) p.stop else p.start + 3600_000L
+        val live = p.start <= now && now < stop
+        val past = stop <= now
+        val durMin = ((stop - p.start) / 60000L).coerceAtLeast(1)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_panel)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        card.addView(TextView(this).apply {
+            text = "Chi tiết chương trình"; textSize = 12f; setTextColor(c(R.color.chalk_400))
+        })
+        card.addView(TextView(this).apply {
+            text = p.title; textSize = 19f; typeface = Typeface.DEFAULT_BOLD; setTextColor(c(R.color.chalk_100))
+            setPadding(0, dp(8), 0, 0)
+        })
+        val status = when { live -> "● ĐANG PHÁT SÓNG"; past -> "✓ ĐÃ PHÁT SÓNG"; else -> "◷ SẮP PHÁT SÓNG" }
+        card.addView(TextView(this).apply {
+            text = "${Epg.hhmm(p.start)} – ${Epg.hhmm(stop)}   ·   $status"
+            textSize = 12.5f; setTextColor(if (live) c(R.color.gold_400) else c(R.color.chalk_300)); setPadding(0, dp(4), 0, dp(10))
+        })
+        if (p.desc.isNotBlank()) card.addView(TextView(this).apply {
+            text = p.desc; textSize = 13.5f; setTextColor(c(R.color.chalk_200)); setPadding(0, 0, 0, dp(10))
+        })
+        fun info(k: String, v: String) = TextView(this).apply {
+            text = "$k: $v"; textSize = 13f; setTextColor(c(R.color.chalk_200)); setPadding(0, dp(3), 0, dp(3))
+        }
+        card.addView(info("Bắt đầu", Epg.dateFull(p.start)))
+        card.addView(info("Kết thúc", Epg.dateFull(stop)))
+        card.addView(info("Thời lượng", "$durMin phút"))
+        card.addView(info("Kênh phát sóng", ch.name))
+
+        val dlg = Dialog(this)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val sv = ScrollView(this).apply { setPadding(dp(16), dp(16), dp(16), dp(16)); addView(card) }
+        card.addView(TextView(this).apply {
+            text = "▶  Xem kênh"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(c(R.color.ink_950)); setBackgroundResource(R.drawable.bg_chip_on)
+            gravity = Gravity.CENTER; setPadding(dp(14), dp(11), dp(14), dp(11))
+            isClickable = true
+            setOnClickListener { dlg.dismiss(); play(ch) }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); lp.topMargin = dp(14); layoutParams = lp
+        })
+        dlg.setContentView(sv)
+        dlg.show()
     }
 
     private fun play(ch: Channel) {

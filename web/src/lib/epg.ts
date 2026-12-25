@@ -26,7 +26,7 @@ export const epgApi = {
     get<{ id: string; hasEpg: boolean; items: EpgProg[] }>(
       `/epg/day?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&date=${date}&tzoff=${tzOffset()}`,
     ),
-  status: () => get<{ channels: number; at: number; running: boolean; error: string; sources: { url: string; ok: boolean; progs: number; error: string }[]; configured: string[] }>(`/epg/status`),
+  status: () => get<{ channels: number; at: number; maxStart: number; running: boolean; error: string }>(`/epg/status`),
 }
 
 export const fmtClock = (ms: number) =>
@@ -36,6 +36,18 @@ export const fmtClock = (ms: number) =>
 export const dayKey = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export const fmtDateFull = (ms: number) =>
+  new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+
+/** số ngày lịch tính từ hôm nay tới maxStart (tối thiểu 1, tối đa 4) */
+export const dayCountFrom = (maxStart: number) => {
+  if (!maxStart) return 1
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0)
+  const tn = new Date(maxStart); tn.setHours(0, 0, 0, 0)
+  const diff = Math.round((tn.getTime() - t0.getTime()) / 86400e3)
+  return Math.min(4, Math.max(1, diff + 1))
 }
 
 export const dayLabel = (d: Date) => {

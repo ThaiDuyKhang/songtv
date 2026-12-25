@@ -379,9 +379,15 @@ function apiChannels() {
 function status() {
   load()
   const st = loadState()
+  let maxStart = 0
+  for (const c of Object.values(db.chans)) {
+    const ps = c.progs
+    if (ps.length) maxStart = Math.max(maxStart, ps[ps.length - 1][0])
+  }
   return {
     at: db.at || 0,
     channels: Object.keys(db.chans).length,
+    maxStart,
     running: st.running || false,
     attemptAt: st.attemptAt || 0,
     okAt: st.okAt || 0,

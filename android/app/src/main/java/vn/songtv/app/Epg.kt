@@ -56,6 +56,17 @@ object Epg {
         return out
     }
 
+    /** Số ngày có lịch tính từ hôm nay (1..4), đọc maxStart từ /epg/status. */
+    suspend fun dayCount(): Int {
+        val d = runCatching { call("status") }.getOrNull() ?: return 1
+        val maxStart = d.optLong("maxStart")
+        if (maxStart <= 0L) return 1
+        val c0 = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val cn = Calendar.getInstance().apply { timeInMillis = maxStart; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val diff = ((cn.timeInMillis - c0.timeInMillis) / 86400000L).toInt()
+        return diff.coerceIn(0, 3) + 1
+    }
+
     /** Lịch cả ngày của một kênh. date = YYYY-MM-DD theo giờ máy. */
     suspend fun day(ch: Channel, date: String): List<Prog> {
         val d = call("day?id=${Uri.encode(ch.id)}&name=${Uri.encode(ch.name)}&date=$date&tzoff=${tzOffMin()}")
@@ -65,6 +76,8 @@ object Epg {
 
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     fun hhmm(ms: Long): String = clock.format(Date(ms))
+    private val full = SimpleDateFormat("HH:mm dd/MM/yyyy", Locale.getDefault())
+    fun dateFull(ms: Long): String = full.format(Date(ms))
 
     /** YYYY-MM-DD cho hôm nay + offset ngày */
     fun dayKey(offsetDays: Int): String {
