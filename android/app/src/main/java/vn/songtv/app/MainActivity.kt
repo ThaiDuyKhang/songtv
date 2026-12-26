@@ -159,6 +159,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // vừa bật quyền "cài ứng dụng khác" xong → mở trình cài cho bản đã tải
+        Updater.resumePendingInstall(this)
         // quay lại từ trình phát: cập nhật "Đã xem", dấu yêu thích
         home.refreshPersonal()
         library.refresh()

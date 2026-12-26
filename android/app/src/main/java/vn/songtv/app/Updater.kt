@@ -2,6 +2,7 @@ package vn.songtv.app
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.appcompat.view.ContextThemeWrapper
@@ -16,9 +17,9 @@ import java.net.URL
 
 /**
  * Kiểm tra bản mới trên GitHub Releases (qua cầu nối, vì repo private). Có bản mới thì tải bằng trình tải xuống của
- * Android (DownloadManager: chạy nền, có tiến trình trên thanh thông báo); tải xong bấm thông báo là mở màn hình cài đặt.
- * App không xin quyền "cài ứng dụng khác" (quyền đó làm Google Play Protect coi app là có hại) — trình tải xuống / Files
- * của hệ thống mới là bên mở trình cài đặt.
+ * Android (DownloadManager: chạy nền, có tiến trình), tải xong MỞ THẲNG màn hình cài đặt để cài đè — như AnMovies.
+ * Lần đầu, nếu chưa bật "Cho phép cài ứng dụng từ nguồn này" cho AnTV thì đưa vào cài đặt bật một lần; sau đó quay lại
+ * app là tự mở trình cài. Android luôn bắt bấm xác nhận "Cài đặt", không thể cài ngầm.
  * Cầu nối cần token chỉ đọc: biến GITHUB_TOKEN hoặc file data/github_token trên VPS.
  */
 object Updater {
@@ -81,8 +82,7 @@ object Updater {
                 .setTitle("Có bản mới ${info.versionName}")
                 .setMessage(
                     "Bản đang dùng: ${BuildConfig.VERSION_NAME}\nDung lượng: ${info.size / 1_048_576} MB\n\n" +
-                        "Bấm Cập nhật: app tải bản mới trong nền (xem tiến trình trên thanh thông báo). Tải xong bấm vào thông báo " +
-                        "“AnTV ${info.versionName}” để cài đè lên bản cũ — không mất dữ liệu.",
+                        "Bấm Cập nhật: app tải bản mới trong nền rồi tự mở màn hình cài để cài đè lên bản cũ — không mất dữ liệu.",
                 )
                 .setPositiveButton("Cập nhật") { _, _ -> download(act, url, info) }
                 .setNegativeButton("Để sau", null)
@@ -108,7 +108,7 @@ object Updater {
             else req.setDestinationInExternalFilesDir(act, android.os.Environment.DIRECTORY_DOWNLOADS, name)
             dm.enqueue(req)
         }.getOrElse { return openDownload(act, url) }
-        prefs.edit().putLong("dl", id).apply()
+        prefs.edit().putLong("dl", id).putString("ver", info.versionName).apply()
         watch(act, dm, id, info, url)
     }
 
@@ -146,7 +146,7 @@ object Updater {
                 when (status) {
                     android.app.DownloadManager.STATUS_SUCCESSFUL -> {
                         dlg.dismiss()
-                        installHint(act, info)
+                        installApk(act, dm, id, info)
                         return@launch
                     }
                     android.app.DownloadManager.STATUS_FAILED, -1 -> {
@@ -166,13 +166,63 @@ object Updater {
         }
     }
 
+    /** Tải xong: mở thẳng màn hình cài. Chưa được phép thì đưa đi bật quyền một lần. */
+    private fun installApk(act: ComponentActivity, dm: android.app.DownloadManager, id: Long, info: Info) {
+        val uri = runCatching { dm.getUriForDownloadedFile(id) }.getOrNull() ?: return installHint(act, info)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
+            act.getSharedPreferences("updater", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply()
+            MaterialAlertDialogBuilder(ContextThemeWrapper(act, R.style.Theme_SongTV))
+                .setTitle("Cho phép cài bản cập nhật")
+                .setMessage(
+                    "Để cài thẳng trong app (khỏi mở Files), bật “Cho phép từ nguồn này” cho AnTV. Chỉ cần làm một lần, " +
+                        "lần sau cập nhật là cài luôn.",
+                )
+                .setPositiveButton("Mở cài đặt") { _, _ -> openUnknownSources(act) }
+                .setNegativeButton("Cài thủ công") { _, _ -> installHint(act, info) }
+                .setCancelable(false)
+                .show()
+            return
+        }
+        if (!fireInstall(act, uri)) installHint(act, info)
+    }
+
+    /** Mở trình cài hệ thống cho file APK đã tải (content:// uri). Trả về mở được hay không. */
+    private fun fireInstall(act: ComponentActivity, uri: Uri): Boolean = runCatching {
+        act.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+
+    private fun openUnknownSources(act: ComponentActivity) {
+        val ok = runCatching {
+            act.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+        if (!ok) runCatching { act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** Gọi trong MainActivity.onResume: vừa bật quyền xong thì mở trình cài cho file đã tải. */
+    fun resumePendingInstall(act: ComponentActivity) {
+        val prefs = act.getSharedPreferences("updater", android.content.Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("pending", false)) return
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) return // chưa bật xong
+        val id = prefs.getLong("dl", -1L)
+        prefs.edit().putBoolean("pending", false).apply()
+        if (id < 0) return
+        val dm = act.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as? android.app.DownloadManager ?: return
+        val uri = runCatching { dm.getUriForDownloadedFile(id) }.getOrNull() ?: return
+        fireInstall(act, uri)
+    }
+
     private fun installHint(act: ComponentActivity, info: Info) {
         MaterialAlertDialogBuilder(ContextThemeWrapper(act, R.style.Theme_SongTV))
             .setTitle("Đã tải xong ${info.versionName}")
             .setMessage(
-                "Bấm vào thông báo “AnTV ${info.versionName}” trên thanh thông báo để cài.\n\n" +
-                    "Hoặc bấm Mở mục Tải xuống rồi chọn file AnTV-${info.versionName}.apk. Lần đầu Android có thể hỏi " +
-                    "cho phép cài từ ứng dụng Tải xuống / Files — bấm Cho phép.",
+                "Không mở được màn hình cài tự động. Bấm vào thông báo “AnTV ${info.versionName}”, hoặc Mở mục Tải xuống " +
+                    "rồi chọn file AnTV-${info.versionName}.apk để cài.",
             )
             .setPositiveButton("Mở mục Tải xuống") { _, _ ->
                 runCatching {
