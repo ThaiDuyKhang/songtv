@@ -322,6 +322,7 @@ fun TvApp(data: TvData, reload: (Boolean) -> Unit, reloadBili: () -> Unit) {
             },
             requesters = requesters,
             onSelect = { screen = it.key },
+            contentFocus = contentFocus,
         )
     }
 }

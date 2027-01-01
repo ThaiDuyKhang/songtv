@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -235,6 +236,7 @@ fun SideRail(
     selected: String,
     requesters: Map<String, FocusRequester>,
     onSelect: (NavItem) -> Unit,
+    contentFocus: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -298,6 +300,9 @@ fun SideRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
+                    // Bấm phải từ menu → luôn quay về vùng nội dung (thẻ phim đầu tiên bị menu mở rộng che,
+                    // nên tìm focus theo hướng mặc định hay trượt)
+                    .then(contentFocus?.let { cf -> Modifier.focusProperties { right = cf } } ?: Modifier)
                     .then(requesters[item.key]?.let { Modifier.focusRequester(it) } ?: Modifier),
                 shape = RoundedCornerShape(21.dp),
                 focusedScale = 1.03f,
